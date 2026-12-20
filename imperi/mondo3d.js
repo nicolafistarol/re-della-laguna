@@ -10,7 +10,7 @@ const v3 = new THREE.Vector3();
 // posizioni dei 6 lotti attorno al centro della città
 const POS_LOTTI = Array.from({ length: LOTTI }, (_, i) => {
   const a = i / LOTTI * Math.PI * 2 + Math.PI / 6;
-  return [Math.cos(a) * 7.2, Math.sin(a) * 7.2];
+  return [Math.cos(a) * 8.6, Math.sin(a) * 8.6];
 });
 const SCALA = { casa: 4.2, negozio: 4.4, hotel: 5.2, fortezza: 5.0, palazzo: 8.4 };
 
@@ -232,6 +232,8 @@ void main(){
   vec2 uv = (vP.xz + vec2(${LARGO / 2}.0, ${ALTO / 2}.0)) / vec2(${LARGO}.0, ${ALTO}.0);
   float t = -1.0;
   if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) t = texture2D(uCosta, uv).r * 1.2 - 0.6;
+  float lontano = smoothstep(0.0, 0.12, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+  t = mix(-0.6, t, lontano);
   float basso = smoothstep(-0.45, 0.0, t);
   vec3 profondo = vec3(0.05, 0.27, 0.45);
   vec3 medio = vec3(0.09, 0.45, 0.62);
@@ -347,9 +349,9 @@ void main(){
       const strada = new THREE.MeshStandardMaterial({ color: '#a39a88', roughness: 0.95 });
       for (let i = 0; i < LOTTI; i++) {
         const [x, z] = POS_LOTTI[i];
-        const r = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 4.2), strada);
+        const r = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 5.2), strada);
         r.rotation.x = -Math.PI / 2; r.rotation.z = Math.atan2(x, z);
-        r.position.set(x * 0.5, 0.045, z * 0.5); r.receiveShadow = true; g.add(r);
+        r.position.set(x * 0.55, 0.045, z * 0.55); r.receiveShadow = true; g.add(r);
       }
       const lotti = POS_LOTTI.map(([x, z]) => {
         const l = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshStandardMaterial({ color: '#8f9c6a', roughness: 1, transparent: true, opacity: 0.55 }));
