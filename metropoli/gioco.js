@@ -115,6 +115,7 @@ $('bBot').onclick = () => agisci(s => { const n = ['Marco', 'Giulia', 'Sara', 'L
 $('bInizia').onclick = () => agisci(s => M.inizia(s) ? null : 'Servono almeno 2 giocatori. Aggiungi un computer o aspetta un amico.');
 $('bPasso').onclick = () => { cartaSel = -1; agisci(s => M.passa(s, io(), false)); };
 $('bRegole').onclick = regole;
+$('bAudio').onclick = () => Suoni.cambia(); Suoni.aggiornaBottone();
 
 function disegnaSala() {
   mostra('sala');
@@ -215,9 +216,11 @@ function disegnaLato() {
     const v = S.giocatori[S.vincitore];
     t.className = 'turno mio'; t.innerHTML = `<h3>Vince ${esc(v.nome)}!</h3><p>${M.abitantiDi(S, S.vincitore)} abitanti. Ricarica la pagina per una nuova partita.</p>`;
   } else if (mioTurno()) {
+    if (!disegna.mio) { disegna.mio = 1; Suoni.suona('turno'); }
     const gd = guida();
     t.className = 'turno ' + (gd.guida ? 'guida' : 'mio'); t.innerHTML = `<h3>${esc(gd.t)}</h3><p>${esc(gd.p)}</p>`;
   } else {
+    disegna.mio = 0;
     const ora = S.giocatori[S.turno];
     t.className = 'turno'; t.innerHTML = `<h3>Tocca a ${esc(ora.nome)}</h3><p>${ora.bot ? 'Il computer sceglie una carta...' : 'Aspetta la sua mossa.'}</p>`;
   }
@@ -242,6 +245,7 @@ $('mano').addEventListener('click', e => {
   const b = e.target.closest('[data-i]'); if (!b || !mioTurno()) return;
   const i = +b.dataset.i, me = io(), id = S.giocatori[me].mano[i];
   const no = M.perche(S, me, id); if (no) { avviso(no + '.'); return; }
+  Suoni.suona('carta');
   if (cartaSel === i) { cartaSel = -1; disegna(); return; }
   const bs = M.bersagli(S, me, id);
   if (bs[0] === -1) { cartaSel = -1; agisci(s => M.gioca(s, me, i, -1)); return; }
@@ -309,15 +313,16 @@ async function anima() {
   const me = io();
   while (coda.length) {
     const e = coda.shift();
+    if (e.t === 'carta') Suoni.suona('gioca');
     if (e.t === 'carta' && e.p !== me) { mostraGiocata(e); await wait(1700); $('giocata').hidden = true; }
-    else if (e.t === 'soldi') { if (e.p === me) volaSoldi(e.d); }
-    else if (e.t === 'edificio') { vola(e.k, e.ab ? `+${e.ab} abitanti` : 'Nuovo edificio!'); await wait(500); }
-    else if (e.t === 'trasloco') await omini(e.da, e.a, e.n);
-    else if (e.t === 'dadi') await dadi(e);
+    else if (e.t === 'soldi') { if (e.p === me) { volaSoldi(e.d); Suoni.suona(e.d >= 0 ? 'soldi' : 'perdi'); } }
+    else if (e.t === 'edificio') { Suoni.suona('costruisci'); vola(e.k, e.ab ? `+${e.ab} abitanti` : 'Nuovo edificio!'); await wait(500); }
+    else if (e.t === 'trasloco') { Suoni.suona('trasloco'); await omini(e.da, e.a, e.n); }
+    else if (e.t === 'dadi') { Suoni.suona('dadi'); setTimeout(() => Suoni.suona((e.p === me ? e.vinto : e.dif === me ? !e.vinto : true) ? 'vinci' : 'sconfitta'), 500); await dadi(e); }
   }
   animando = false;
   programmaBot();
-  if (S.fase === 'fine' && !anima.fine) { anima.fine = 1; const v = S.giocatori[S.vincitore]; finestra(`<h2>Vince ${esc(v.nome)}!</h2><p>${M.abitantiDi(S, S.vincitore)} abitanti nei suoi quartieri.</p><p>${S.giocatori.map((x, p) => esc(x.nome) + ': ' + M.abitantiDi(S, p)).join(' · ')}</p>`); }
+  if (S.fase === 'fine' && !anima.fine) { anima.fine = 1; Suoni.suona('fine'); const v = S.giocatori[S.vincitore]; finestra(`<h2>Vince ${esc(v.nome)}!</h2><p>${M.abitantiDi(S, S.vincitore)} abitanti nei suoi quartieri.</p><p>${S.giocatori.map((x, p) => esc(x.nome) + ': ' + M.abitantiDi(S, p)).join(' · ')}</p>`); }
 }
 
 // ---------- finestre ----------
