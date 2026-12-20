@@ -1,192 +1,281 @@
-// Metropoli: regole del gioco a carte (solo conti, niente disegno)
+// Metropoli: regole (Monopoly + Risiko). Solo conti, niente disegno.
+// Soldi in migliaia di euro: 300 = 300.000 €.
 'use strict';
 const M = (() => {
-  const N = 4, NQ = N * N, GIRI = 12, MANO = 3;
+  const L = 40, META = 1000, GIRI_MAX = 30, STIPENDIO = 40, PREZZO_TRUPPA = 10, MAX_TRUPPE = 12;
   const COLORI = [
     { id: 'arancio', hex: '#ff6a1f' }, { id: 'blu', hex: '#2f6bff' },
-    { id: 'giallo', hex: '#f2b705' }, { id: 'viola', hex: '#e0298a' },
+    { id: 'giallo', hex: '#f2b705' }, { id: 'viola', hex: '#b42adf' },
   ];
-  const PARTENZE = [0, 15, 3, 12];
-  const EDIFICI = {
-    casa: { nome: 'Casa', posti: 20, arrivo: 10, rendita: 0 },
-    palazzo: { nome: 'Palazzo', posti: 50, arrivo: 25, rendita: 0 },
-    hotel: { nome: 'Hotel', posti: 0, arrivo: 0, rendita: 100 },
-    negozio: { nome: 'Negozio', posti: 0, arrivo: 0, rendita: 60 },
-    parco: { nome: 'Parco', posti: 10, arrivo: 10, rendita: 0 },
-  };
-  // Le carte. peso = quante volte esce nel mazzo.
-  const CARTE = {
-    compra: { nome: 'Compra terreno', costo: 200, peso: 5, img: 'cantiere', testo: 'Prendi un terreno libero vicino a te.', bersaglio: 'libero vicino a te' },
-    casa: { nome: 'Casa', costo: 100, peso: 5, img: 'casa', testo: 'Arrivano subito 10 abitanti. Posto per 20.', bersaglio: 'tuo quartiere con spazio' },
-    palazzo: { nome: 'Palazzo', costo: 250, peso: 3, img: 'palazzo', testo: 'Arrivano subito 25 abitanti. Posto per 50.', bersaglio: 'tuo quartiere con spazio' },
-    hotel: { nome: 'Hotel', costo: 300, peso: 3, img: 'hotel', testo: 'Ti dà 100 € a ogni tuo turno.', bersaglio: 'tuo quartiere con spazio' },
-    negozio: { nome: 'Negozio', costo: 180, peso: 3, img: 'negozio', testo: 'Ti dà 60 € a ogni tuo turno.', bersaglio: 'tuo quartiere con spazio' },
-    parco: { nome: 'Parco', costo: 120, peso: 2, img: 'parco', testo: 'Arrivano 10 abitanti. I rivali non possono rubarli con le feste.', bersaglio: 'tuo quartiere con spazio' },
-    attacca: { nome: 'Attacca', costo: 0, peso: 4, img: 'bandiera', testo: 'Tiri i dadi contro un rivale vicino. Se vinci, il quartiere è tuo con tutti gli edifici.', bersaglio: 'quartiere rivale vicino' },
-    festa: { nome: 'Festa in piazza', costo: 80, peso: 3, img: 'parco', testo: '20 abitanti di un rivale vicino traslocano da te.', bersaglio: 'quartiere rivale vicino' },
-    tasse: { nome: 'Tassa speciale', costo: 0, peso: 2, img: 'negozio', testo: 'Incassi 5 € per ogni tuo abitante. Ma 1 abitante su 5 scappa dai vicini.', bersaglio: 'nessuno' },
-  };
-  const COSTRUZIONI = ['casa', 'palazzo', 'hotel', 'negozio', 'parco'];
+  // 12 quartieri da 3 caselle, prezzi che salgono lungo il percorso
+  const QUARTIERI = [
+    ['Borgo Vecchio', '#8d6e63'], ['Mercato', '#43a047'], ['Stazione', '#546e7a'],
+    ['Porto', '#0097a7'], ['Collina', '#7cb342'], ['Università', '#5e35b1'],
+    ['Fiera', '#e53935'], ['Lungofiume', '#1e88e5'], ['Teatro', '#d81b60'],
+    ['Centro', '#fb8c00'], ['Grattacieli', '#3949ab'], ['Riviera d\'Oro', '#c9a227'],
+  ];
+  const NOMI = [
+    'Vicolo Stretto', 'Via dei Mulini', 'Piazza Pozzo', 'Via del Pane', 'Corso Frutta', 'Piazza Erbe',
+    'Viale Binari', 'Via Treno', 'Piazza Orologio', 'Molo Nord', 'Via Gru', 'Calata Pesci',
+    'Via Vigne', 'Belvedere', 'Viale Ulivi', 'Via Libri', 'Piazza Studenti', 'Viale Scienze',
+    'Via Giostre', 'Padiglione A', 'Piazza Expo', 'Lungofiume Est', 'Ponte Vecchio', 'Riva Verde',
+    'Via Sipario', 'Piazza Opera', 'Corso Attori', 'Via Banche', 'Corso Grande', 'Piazza Duomo',
+    'Torre Nord', 'Viale Vetro', 'Torre Sud', 'Viale Palme', 'Passeggiata', 'Villa sul Mare',
+  ];
+  const EDIFICI = ['Terreno', 'Casa', 'Palazzo', 'Hotel'];
+  const MOLT = [1, 4, 10, 25];
 
-  const vicini = k => { const i = Math.floor(k / N), j = k % N, v = []; if (i > 0) v.push(k - N); if (i < N - 1) v.push(k + N); if (j > 0) v.push(k - 1); if (j < N - 1) v.push(k + 1); return v; };
+  // Il percorso a 8: pos 0 e 20 sono la stessa casella (Partenza, al centro). 10 e 30 sono caserme.
+  const CASELLE = [];
+  { let n = 0;
+    for (let k = 0; k < L; k++) {
+      if (k === 0 || k === 20) CASELLE.push({ tipo: 'partenza', nome: 'Partenza' });
+      else if (k === 10 || k === 30) CASELLE.push({ tipo: 'caserma', nome: 'Caserma' });
+      else { const q = Math.floor(n / 3); CASELLE.push({ tipo: 'terreno', nome: NOMI[n], q, prezzo: 60 + q * 10 + (n % 3 === 2 ? 5 : 0) }); n++; }
+    }
+  }
+  const TERRENI = CASELLE.map((c, k) => k).filter(k => CASELLE[k].tipo === 'terreno');
+  const DEL_Q = q => TERRENI.filter(k => CASELLE[k].q === q);
+  // vicini per gli attacchi: avanti e indietro sul percorso, più l'incrocio al centro
+  const VICINI = CASELLE.map((_, k) => {
+    const v = new Set([(k + 1) % L, (k + L - 1) % L]);
+    if ([1, 19, 21, 39].includes(k)) [1, 19, 21, 39].forEach(x => v.add(x));
+    v.delete(k);
+    return [...v].filter(x => CASELLE[x].tipo === 'terreno');
+  });
+  const costoEdificio = (k, liv) => Math.round(CASELLE[k].prezzo * [0, 0.5, 0.8, 1.2][liv]);
+
   const dado = () => 1 + Math.floor(Math.random() * 6);
-  const posti = q => q.slot.reduce((s, t) => s + (t ? EDIFICI[t].posti : 0), 0);
-  const mie = (s, p) => s.quartieri.map((_, k) => k).filter(k => s.quartieri[k].own === p);
-  const abitantiDi = (s, p) => mie(s, p).reduce((t, k) => t + s.quartieri[k].ab, 0);
-  const renditaDi = (s, p) => mie(s, p).reduce((t, k) => t + s.quartieri[k].ab * 2 + s.quartieri[k].slot.reduce((a, x) => a + (x ? EDIFICI[x].rendita : 0), 0), 0);
+  const mie = (s, p) => TERRENI.filter(k => s.caselle[k].own === p);
+  const completo = (s, k) => { const c = CASELLE[k]; if (c.tipo !== 'terreno') return false; const o = s.caselle[k].own; return o >= 0 && DEL_Q(c.q).every(x => s.caselle[x].own === o); };
+  const affitto = (s, k) => { const c = CASELLE[k], st = s.caselle[k]; return Math.round(c.prezzo * 0.15 * MOLT[st.liv] * (completo(s, k) ? 2 : 1)); };
+  const truppeDi = (s, p) => mie(s, p).reduce((t, k) => t + s.caselle[k].tr, 0);
+  const valore = (s, p) => s.giocatori[p].soldi + mie(s, p).reduce((t, k) => { let v = CASELLE[k].prezzo; for (let l = 1; l <= s.caselle[k].liv; l++) v += costoEdificio(k, l); return t + v + s.caselle[k].tr * PREZZO_TRUPPA; }, 0);
+  const vivi = s => s.giocatori.map((g, p) => p).filter(p => !s.giocatori[p].fuori);
 
   function nuovaStanza(code) {
-    return { code, fase: 'attesa', giro: 1, turno: 0, giocatori: [], quartieri: Array.from({ length: NQ }, () => ({ own: -1, ab: 0, slot: [null, null, null, null] })), log: [], ev: [], nev: 0, vincitore: null, guida: {} };
+    return { code, fase: 'attesa', giro: 1, turno: 0, step: 'dado', dadi: [1, 1], costruito: false, giocatori: [], caselle: CASELLE.map(() => ({ own: -1, liv: 0, tr: 0 })), log: [], ev: [], nev: 0, vincitore: null };
   }
   function aggiungi(s, g) {
-    if (s.fase !== 'attesa' || s.giocatori.length >= 4) return false;
-    s.giocatori.push({ id: g.id, nome: (g.nome || 'Giocatore').slice(0, 14), bot: !!g.bot, col: s.giocatori.length, soldi: 500, mano: [], fuori: false });
+    if (s.fase !== 'attesa' || s.giocatori.length >= 4 || s.giocatori.some(x => x.id === g.id)) return false;
+    s.giocatori.push({ id: g.id, nome: g.nome, bot: !!g.bot, col: s.giocatori.length, soldi: 300, pos: 0, fuori: false });
     return true;
   }
-  function scrivi(s, t) { s.log.unshift(t); s.log = s.log.slice(0, 14); }
-  function evento(s, e) { e.id = ++s.nev; s.ev.push(e); s.ev = s.ev.slice(-12); }
-
-  function pesca() {
-    const tot = Object.values(CARTE).reduce((a, c) => a + c.peso, 0);
-    let r = Math.random() * tot;
-    for (const [id, c] of Object.entries(CARTE)) { r -= c.peso; if (r < 0) return id; }
-    return 'casa';
-  }
+  function log(s, t) { s.log.unshift(t); s.log.length = Math.min(s.log.length, 30); }
+  function ev(s, e) { e.id = ++s.nev; s.ev.push(e); if (s.ev.length > 40) s.ev.shift(); }
+  function soldi(s, p, d, mot) { s.giocatori[p].soldi += d; ev(s, { t: 'soldi', p, d, mot }); }
 
   function inizia(s) {
-    if (s.giocatori.length < 2) return false;
-    s.giocatori.forEach((g, p) => {
-      const q = s.quartieri[PARTENZE[p]];
-      q.own = p; q.ab = 10; q.slot = ['casa', null, null, null];
-      g.mano = ['casa', 'compra', 'attacca'].slice(0, 2).concat([pesca()]);
-    });
-    s.fase = 'gioco'; s.giro = 1; s.turno = 0;
-    scrivi(s, 'La città è pronta. Giro 1.');
-    iniziaTurno(s, true);
+    if (s.giocatori.length < 2 || s.fase !== 'attesa') return false;
+    s.fase = 'gioco'; s.turno = 0; s.giro = 1; s.step = 'dado';
+    log(s, 'La partita comincia! Arriva per primo a 1.000.000 €.');
     return true;
   }
 
-  function iniziaTurno(s, primo) {
-    const p = s.turno, g = s.giocatori[p];
-    // la gente cresce e arrivano i soldi
-    mie(s, p).forEach(k => { const q = s.quartieri[k]; q.ab = Math.min(posti(q), q.ab + 3); });
-    const r = primo && p === 0 ? 0 : renditaDi(s, p);
-    if (r) { g.soldi += r; evento(s, { t: 'soldi', p, d: r, perche: 'Affitti e negozi' }); }
-    while (g.mano.length < MANO) g.mano.push(pesca());
-  }
-
-  // Dove si può giocare una carta: elenco di quartieri (o [-1] se non serve un bersaglio)
-  function bersagli(s, p, id) {
-    const Q = s.quartieri, m = mie(s, p);
-    if (id === 'compra') return Q.map((_, k) => k).filter(k => Q[k].own === -1 && vicini(k).some(v => Q[v].own === p));
-    if (COSTRUZIONI.includes(id)) return m.filter(k => Q[k].slot.includes(null));
-    if (id === 'attacca') return Q.map((_, k) => k).filter(k => Q[k].own >= 0 && Q[k].own !== p && vicini(k).some(v => Q[v].own === p));
-    if (id === 'festa') return Q.map((_, k) => k).filter(k => Q[k].own >= 0 && Q[k].own !== p && Q[k].ab > 0 && !Q[k].slot.includes('parco') && vicini(k).some(v => Q[v].own === p && posti(Q[v]) > Q[v].ab));
-    if (id === 'tasse') return abitantiDi(s, p) > 0 ? [-1] : [];
-    return [];
-  }
-  function perche(s, p, id) {
-    const c = CARTE[id], g = s.giocatori[p];
-    if (g.soldi < c.costo) return `Ti mancano ${c.costo - g.soldi} €`;
-    if (!bersagli(s, p, id).length) return id === 'compra' ? 'Nessun terreno libero vicino' : COSTRUZIONI.includes(id) ? 'I tuoi quartieri sono pieni' : id === 'tasse' ? 'Non hai abitanti' : id === 'festa' ? 'Nessun rivale vicino da cui rubare gente' : 'Nessun rivale vicino';
+  // ---- il turno: dado -> (compra) -> azioni -> fine ----
+  function tira(s, p) {
+    if (s.fase !== 'gioco' || s.turno !== p || s.step !== 'dado') return 'Non è il momento di tirare.';
+    const g = s.giocatori[p], d = [dado(), dado()], passi = d[0] + d[1], da = g.pos;
+    s.dadi = d; g.pos = (da + passi) % L;
+    ev(s, { t: 'dado', p, d, da, a: g.pos });
+    // passa (o finisce) sulla Partenza: 0 e 20
+    let pass = 0; for (let i = 1; i <= passi; i++) if ((da + i) % 20 === 0) pass++;
+    if (pass) { soldi(s, p, STIPENDIO * pass, 'Partenza'); log(s, `${g.nome} passa dalla Partenza: +${STIPENDIO * pass}.000 €`); }
+    arriva(s, p);
     return null;
   }
-
-  function gioca(s, p, i, k) {
-    if (s.fase !== 'gioco' || s.turno !== p) return 'Non è il tuo turno.';
-    const g = s.giocatori[p], id = g.mano[i];
-    if (!id) return 'Carta non trovata.';
-    const no = perche(s, p, id); if (no) return no + '.';
-    const bs = bersagli(s, p, id);
-    if (bs[0] !== -1 && !bs.includes(k)) return 'Lì questa carta non si può giocare.';
-    const c = CARTE[id], Q = s.quartieri;
-    g.soldi -= c.costo;
-    if (c.costo) evento(s, { t: 'soldi', p, d: -c.costo, perche: c.nome });
-    g.mano.splice(i, 1);
-    evento(s, { t: 'carta', p, c: id, k });
-    if (id === 'compra') {
-      Q[k].own = p; Q[k].ab = 0;
-      scrivi(s, `${g.nome} compra un terreno.`);
-    } else if (COSTRUZIONI.includes(id)) {
-      const n = Q[k].slot.indexOf(null), e = EDIFICI[id];
-      Q[k].slot[n] = id; Q[k].ab = Math.min(posti(Q[k]), Q[k].ab + e.arrivo);
-      evento(s, { t: 'edificio', k, n, ab: e.arrivo });
-      scrivi(s, `${g.nome} costruisce ${e.nome.toLowerCase()}.`);
-    } else if (id === 'attacca') {
-      const dif = Q[k].own, D = s.giocatori[dif];
-      const bonusA = vicini(k).filter(v => Q[v].own === p).length;
-      const bonusD = Q[k].slot.filter(Boolean).length;
-      const da = [dado(), dado()], dd = [dado(), dado()];
-      const tA = da[0] + da[1] + bonusA, tD = dd[0] + dd[1] + bonusD;
-      const vinto = tA > tD;
-      if (vinto) { Q[k].own = p; Q[k].ab = Math.floor(Q[k].ab * 0.8); scrivi(s, `${g.nome} conquista un quartiere di ${D.nome}!`); }
-      else { const multa = Math.min(100, g.soldi); g.soldi -= multa; D.soldi += multa; if (multa) evento(s, { t: 'soldi', p, d: -multa, perche: 'Danni da pagare' }); scrivi(s, `${g.nome} attacca ${D.nome} ma perde e paga ${multa} €.`); }
-      evento(s, { t: 'dadi', p, dif, k, da, dd, bonusA, bonusD, vinto });
-      controllaFuori(s);
-    } else if (id === 'festa') {
-      const dove = vicini(k).filter(v => Q[v].own === p && posti(Q[v]) > Q[v].ab).sort((a, b) => (posti(Q[b]) - Q[b].ab) - (posti(Q[a]) - Q[a].ab))[0];
-      const n = Math.min(20, Q[k].ab, posti(Q[dove]) - Q[dove].ab);
-      Q[k].ab -= n; Q[dove].ab += n;
-      evento(s, { t: 'trasloco', da: k, a: dove, n });
-      scrivi(s, `Festa da ${g.nome}: ${n} abitanti di ${s.giocatori[Q[k].own].nome} traslocano.`);
-    } else if (id === 'tasse') {
-      const inc = abitantiDi(s, p) * 5;
-      g.soldi += inc; evento(s, { t: 'soldi', p, d: inc, perche: 'Tassa speciale' });
-      mie(s, p).forEach(k2 => {
-        const q = Q[k2], via = Math.ceil(q.ab / 5); if (!via) return;
-        q.ab -= via;
-        const meta = vicini(k2).find(v => Q[v].own >= 0 && Q[v].own !== p && posti(Q[v]) > Q[v].ab);
-        if (meta != null) { const n = Math.min(via, posti(Q[meta]) - Q[meta].ab); Q[meta].ab += n; evento(s, { t: 'trasloco', da: k2, a: meta, n }); }
-        else evento(s, { t: 'trasloco', da: k2, a: -1, n: via });
-      });
-      scrivi(s, `${g.nome} mette una tassa speciale: +${inc} €, ma la gente scappa.`);
+  function arriva(s, p) {
+    const g = s.giocatori[p], k = g.pos, c = CASELLE[k], st = s.caselle[k];
+    s.step = 'azioni';
+    if (c.tipo === 'caserma') {
+      const t = mie(s, p);
+      if (t.length) { const dove = frontiera(s, p)[0] ?? t[0]; s.caselle[dove].tr = Math.min(MAX_TRUPPE, s.caselle[dove].tr + 2); ev(s, { t: 'truppe', p, k: dove, n: 2 }); log(s, `${g.nome} è in Caserma: 2 truppe gratis su ${CASELLE[dove].nome}`); }
+      else log(s, `${g.nome} è in Caserma, ma non ha caselle dove mettere le truppe.`);
+    } else if (c.tipo === 'terreno') {
+      if (st.own < 0) s.step = 'compra';
+      else if (st.own !== p && !s.giocatori[st.own].fuori) paga(s, p, st.own, affitto(s, k), k);
     }
-    if (s.fase === 'gioco') passa(s, p, true);
+    controlla(s);
+  }
+  function paga(s, p, a, n, k) {
+    const g = s.giocatori[p];
+    log(s, `${g.nome} paga ${n}.000 € di affitto a ${s.giocatori[a].nome}`);
+    ev(s, { t: 'affitto', p, a, k, n });
+    g.soldi -= n; s.giocatori[a].soldi += n;
+    if (g.soldi < 0) liquida(s, p, a);
+  }
+  // vende edifici a metà prezzo, poi caselle; se non basta, bancarotta
+  function liquida(s, p, a) {
+    const g = s.giocatori[p];
+    while (g.soldi < 0) {
+      const t = mie(s, p).filter(k => s.caselle[k].liv > 0).sort((x, y) => costoEdificio(y, s.caselle[y].liv) - costoEdificio(x, s.caselle[x].liv))[0];
+      if (t == null) break;
+      g.soldi += Math.round(costoEdificio(t, s.caselle[t].liv) / 2); s.caselle[t].liv--;
+      ev(s, { t: 'vendi', p, k: t });
+    }
+    while (g.soldi < 0) {
+      const t = mie(s, p).sort((x, y) => CASELLE[x].prezzo - CASELLE[y].prezzo)[0];
+      if (t == null) break;
+      g.soldi += Math.round(CASELLE[t].prezzo / 2); s.caselle[t] = { own: -1, liv: 0, tr: 0 };
+      ev(s, { t: 'vendi', p, k: t, tutto: true });
+    }
+    if (g.soldi < 0) {
+      s.giocatori[a].soldi += g.soldi; g.soldi = 0; g.fuori = true;
+      ev(s, { t: 'fuori', p }); log(s, `${g.nome} è in BANCAROTTA ed esce dal gioco!`);
+    } else log(s, `${g.nome} ha dovuto vendere per pagare.`);
+  }
+  function compra(s, p, si) {
+    if (s.turno !== p || s.step !== 'compra') return 'Non puoi comprare adesso.';
+    const g = s.giocatori[p], k = g.pos, c = CASELLE[k];
+    if (si) {
+      if (g.soldi < c.prezzo) return 'Non hai abbastanza soldi.';
+      soldi(s, p, -c.prezzo, 'compra'); s.caselle[k].own = p;
+      ev(s, { t: 'compra', p, k });
+      log(s, `${g.nome} compra ${c.nome} per ${c.prezzo}.000 €` + (completo(s, k) ? ` e completa il quartiere ${QUARTIERI[c.q][0]}!` : ''));
+    }
+    s.step = 'azioni';
+    controlla(s);
     return null;
   }
-
-  function passa(s, p, giocato) {
-    if (s.turno !== p || s.fase !== 'gioco') return 'Non è il tuo turno.';
-    if (!giocato) scrivi(s, `${s.giocatori[p].nome} passa e tiene le carte.`);
-    let n = s.turno;
-    do { n = (n + 1) % s.giocatori.length; if (n === 0) { if (s.giro >= GIRI) { fine(s); return null; } s.giro++; } } while (s.giocatori[n].fuori);
-    s.turno = n;
-    iniziaTurno(s, false);
+  function puoCostruire(s, p, k) {
+    const c = CASELLE[k], st = s.caselle[k];
+    if (s.turno !== p || s.step !== 'azioni') return 'Prima tira i dadi.';
+    if (s.costruito) return 'Puoi costruire una volta per turno.';
+    if (c.tipo !== 'terreno' || st.own !== p) return 'Puoi costruire solo sulle tue caselle.';
+    if (st.liv >= 3) return 'Qui c\'è già un hotel.';
+    if (s.giocatori[p].soldi < costoEdificio(k, st.liv + 1)) return 'Non hai abbastanza soldi.';
     return null;
   }
-
-  function controllaFuori(s) {
-    s.giocatori.forEach((g, p) => { if (!g.fuori && !mie(s, p).length) { g.fuori = true; scrivi(s, `${g.nome} ha perso tutti i quartieri.`); } });
-    if (s.giocatori.filter(g => !g.fuori).length === 1) fine(s);
+  function costruisci(s, p, k) {
+    const no = puoCostruire(s, p, k); if (no) return no;
+    const st = s.caselle[k], n = costoEdificio(k, st.liv + 1);
+    soldi(s, p, -n, 'costruisci'); st.liv++; s.costruito = true;
+    ev(s, { t: 'costruisci', p, k, liv: st.liv });
+    log(s, `${s.giocatori[p].nome} costruisce ${EDIFICI[st.liv] === 'Casa' ? 'una Casa' : 'un ' + EDIFICI[st.liv]} su ${CASELLE[k].nome}`);
+    return null;
   }
-  function fine(s) {
-    s.fase = 'fine';
-    let best = -1;
-    s.giocatori.forEach((g, p) => { const v = g.fuori ? -1 : abitantiDi(s, p) * 100000 + g.soldi; if (v > best) { best = v; s.vincitore = p; } });
-    scrivi(s, `Fine! Vince ${s.giocatori[s.vincitore].nome}.`);
+  function arruola(s, p, k, n) {
+    if (s.turno !== p || s.step !== 'azioni') return 'Prima tira i dadi.';
+    const st = s.caselle[k];
+    if (CASELLE[k].tipo !== 'terreno' || st.own !== p) return 'Metti le truppe su una tua casella.';
+    n = Math.min(n, MAX_TRUPPE - st.tr);
+    if (n <= 0) return `Massimo ${MAX_TRUPPE} truppe per casella.`;
+    if (s.giocatori[p].soldi < n * PREZZO_TRUPPA) return 'Non hai abbastanza soldi.';
+    soldi(s, p, -n * PREZZO_TRUPPA, 'truppe'); st.tr += n;
+    ev(s, { t: 'truppe', p, k, n });
+    log(s, `${s.giocatori[p].nome} arruola ${n} truppe su ${CASELLE[k].nome}`);
+    return null;
+  }
+  function puoAttaccare(s, p, da, a) {
+    if (s.turno !== p || s.step !== 'azioni') return 'Prima tira i dadi.';
+    const sd = s.caselle[da];
+    if (CASELLE[da].tipo !== 'terreno' || sd.own !== p) return 'Attacchi partendo da una tua casella.';
+    if (sd.tr < 2) return 'Servono almeno 2 truppe per attaccare (1 resta a casa).';
+    if (a == null) return null;
+    const sa = s.caselle[a];
+    if (!VICINI[da].includes(a)) return 'Puoi attaccare solo una casella vicina.';
+    if (sa.own < 0 || sa.own === p) return 'Puoi attaccare solo le caselle dei rivali.';
+    return null;
+  }
+  function attacca(s, p, da, a) {
+    const no = puoAttaccare(s, p, da, a); if (no) return no;
+    const sd = s.caselle[da], sa = s.caselle[a], dif = sa.own;
+    const nA = Math.min(3, sd.tr - 1), nD = Math.max(1, Math.min(2, sa.tr));
+    const dA = Array.from({ length: nA }, dado).sort((x, y) => y - x), dD = Array.from({ length: nD }, dado).sort((x, y) => y - x);
+    let persiA = 0, persiD = 0;
+    for (let i = 0; i < Math.min(nA, nD); i++) { if (dA[i] > dD[i]) persiD++; else persiA++; }
+    sd.tr -= persiA;
+    const conq = persiD > 0 && sa.tr - persiD <= 0;
+    sa.tr = Math.max(0, sa.tr - persiD);
+    if (conq) {
+      const sposta = Math.min(nA, sd.tr - 1) || 0;
+      const eraCompleto = completo(s, a);
+      sa.own = p; sa.tr = Math.max(0, sposta); sd.tr -= Math.max(0, sposta);
+      log(s, `${s.giocatori[p].nome} CONQUISTA ${CASELLE[a].nome} di ${s.giocatori[dif].nome}` + (sa.liv ? ` con ${['', 'la sua Casa', 'il suo Palazzo', 'il suo Hotel'][sa.liv]}!` : '!') + (eraCompleto ? ' Il quartiere non è più completo.' : ''));
+    } else log(s, `${s.giocatori[p].nome} attacca ${CASELLE[a].nome}: perde ${persiA}, il rivale perde ${persiD}`);
+    ev(s, { t: 'attacco', p, dif, da, a, dA, dD, persiA, persiD, conq });
+    controlla(s);
+    return null;
+  }
+  function fineTurno(s, p) {
+    if (s.fase !== 'gioco' || s.turno !== p) return 'Non è il tuo turno.';
+    if (s.step === 'dado') return 'Prima tira i dadi.';
+    if (s.step === 'compra') compra(s, p, false);
+    if (s.fase !== 'gioco') return null;
+    prossimo(s);
+    return null;
+  }
+  function prossimo(s) {
+    const n = s.giocatori.length;
+    let t = s.turno;
+    do { t = (t + 1) % n; if (t === 0) s.giro++; } while (s.giocatori[t].fuori);
+    s.turno = t; s.step = 'dado'; s.costruito = false;
+    if (s.giro > GIRI_MAX) fine(s, 'tempo');
+  }
+  function controlla(s) {
+    if (s.fase !== 'gioco') return;
+    const v = vivi(s);
+    const ricco = v.find(p => valore(s, p) >= META);
+    if (ricco != null) return fine(s, 'meta', ricco);
+    if (v.length === 1) return fine(s, 'ultimo', v[0]);
+    if (s.giocatori[s.turno].fuori) prossimo(s);
+  }
+  function fine(s, perche, p) {
+    if (p == null) p = vivi(s).sort((a, b) => valore(s, b) - valore(s, a))[0];
+    s.fase = 'fine'; s.vincitore = p; s.perche = perche;
+    log(s, `${s.giocatori[p].nome} VINCE la partita!`);
   }
 
-  // Il computer: sceglie la carta migliore o passa
-  function turnoComputer(s) {
-    const p = s.turno, g = s.giocatori[p], Q = s.quartieri;
-    if (s.fase !== 'gioco' || !g.bot) return;
-    let best = null, bv = 0;
-    g.mano.forEach((id, i) => {
-      if (perche(s, p, id)) return;
-      bersagli(s, p, id).forEach(k => {
-        let v = 0;
-        if (id === 'attacca') { const bA = vicini(k).filter(x => Q[x].own === p).length, bD = Q[k].slot.filter(Boolean).length; v = 4 + (bA - bD) * 2 + Q[k].ab / 15 + Math.random() * 2; }
-        else if (id === 'compra') v = 6 + Math.random();
-        else if (id === 'casa' || id === 'palazzo' || id === 'parco') v = 5 + EDIFICI[id].arrivo / 8 + Math.random();
-        else if (id === 'hotel' || id === 'negozio') v = 4 + (GIRI - s.giro) / 3 + Math.random();
-        else if (id === 'festa') v = 5 + Math.min(20, Q[k].ab) / 5;
-        else if (id === 'tasse') v = abitantiDi(s, p) > 60 && g.soldi < 200 ? 6 : 1;
-        if (v > bv) { bv = v; best = [i, k]; }
-      });
-    });
-    if (best && bv > 3) gioca(s, p, best[0], best[1]); else passa(s, p, false);
+  // ---- computer ----
+  function frontiera(s, p) {
+    // tue caselle che confinano con rivali, le più scoperte prima
+    return mie(s, p).filter(k => VICINI[k].some(x => s.caselle[x].own >= 0 && s.caselle[x].own !== p))
+      .sort((a, b) => s.caselle[a].tr - s.caselle[b].tr);
+  }
+  // fa UNA mossa del computer; ritorna false quando ha finito il turno
+  function mossaComputer(s) {
+    const p = s.turno, g = s.giocatori[p];
+    if (s.fase !== 'gioco') return false;
+    if (s.step === 'dado') { tira(s, p); return true; }
+    if (s.step === 'compra') {
+      const c = CASELLE[g.pos], q = DEL_Q(c.q), mieQ = q.filter(x => s.caselle[x].own === p).length;
+      compra(s, p, g.soldi >= c.prezzo && (g.soldi - c.prezzo >= 40 || mieQ === 2));
+      return true;
+    }
+    s.botMosse = (s.botMosse || 0) + 1;
+    if (s.botMosse > 12) { s.botMosse = 0; fineTurno(s, p); return false; }
+    // 1. attacca se conviene
+    let best = null;
+    for (const k of mie(s, p)) {
+      const t = s.caselle[k].tr; if (t < 3) continue;
+      for (const a of VICINI[k]) {
+        const sa = s.caselle[a]; if (sa.own < 0 || sa.own === p) continue;
+        const vant = t - 1 - sa.tr;
+        const premio = CASELLE[a].prezzo + sa.liv * 60 + (DEL_Q(CASELLE[a].q).filter(x => s.caselle[x].own === p).length === 2 ? 150 : 0);
+        if (vant >= 1 && (!best || premio + vant * 10 > best.v)) best = { k, a, v: premio + vant * 10 };
+      }
+    }
+    if (best) { attacca(s, p, best.k, best.a); return true; }
+    // 2. costruisci dove rende di più
+    if (!s.costruito) {
+      const c = mie(s, p).filter(k => !puoCostruire(s, p, k)).map(k => ({ k, n: costoEdificio(k, s.caselle[k].liv + 1), r: Math.round(CASELLE[k].prezzo * 0.15 * (MOLT[s.caselle[k].liv + 1] - MOLT[s.caselle[k].liv]) * (completo(s, k) ? 2 : 1)) }))
+        .filter(x => g.soldi - x.n >= 70).sort((a, b) => b.r / b.n - a.r / a.n)[0];
+      if (c) { costruisci(s, p, c.k); return true; }
+    }
+    // 3. truppe sul confine scoperto, o per preparare un attacco
+    const f = frontiera(s, p);
+    if (f.length && g.soldi >= 120) {
+      const k = f[0], st = s.caselle[k];
+      const minacce = Math.max(0, ...VICINI[k].filter(x => s.caselle[x].own >= 0 && s.caselle[x].own !== p).map(x => s.caselle[x].tr));
+      if (st.tr < Math.min(MAX_TRUPPE, minacce + 2)) { arruola(s, p, k, Math.min(3, Math.floor((g.soldi - 90) / PREZZO_TRUPPA))); return true; }
+      // prepara un attacco dalla casella più forte
+      const forte = f.slice().sort((a, b) => s.caselle[b].tr - s.caselle[a].tr)[0];
+      if (g.soldi >= 160 && s.caselle[forte].tr < MAX_TRUPPE) { arruola(s, p, forte, 3); return true; }
+    }
+    s.botMosse = 0; fineTurno(s, p); return false;
   }
 
-  return { N, NQ, GIRI, COLORI, EDIFICI, CARTE, vicini, posti, mie, abitantiDi, renditaDi, nuovaStanza, aggiungi, inizia, bersagli, perche, gioca, passa, turnoComputer };
+  return { L, META, GIRI_MAX, STIPENDIO, PREZZO_TRUPPA, MAX_TRUPPE, COLORI, QUARTIERI, CASELLE, TERRENI, VICINI, EDIFICI, DEL_Q,
+    costoEdificio, mie, completo, affitto, truppeDi, valore, vivi, nuovaStanza, aggiungi, inizia, tira, compra, puoCostruire, costruisci, arruola, puoAttaccare, attacca, fineTurno, mossaComputer };
 })();
 if (typeof module !== 'undefined') module.exports = M;

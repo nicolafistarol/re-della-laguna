@@ -1,27 +1,38 @@
-// Metropoli: schermate, carte e animazioni
+// Metropoli: tabellone a 8, dadi, compra, costruisci, truppe, attacchi
 'use strict';
 {
-const GEO = {"ratio":1.7528,"q":[{"c":[50.02,13.44],"p":[[50.0,5.252],[58.41,13.445],[50.04,21.709],[41.63,13.48]]},{"c":[62.371,25.27],"p":[[62.365,17.017],[70.755,25.245],[62.365,33.543],[53.895,25.28]]},{"c":[74.852,37.213],"p":[[74.81,28.922],[83.34,37.255],[74.89,45.588],[66.36,37.185]]},{"c":[87.486,49.352],"p":[[87.335,40.896],[96.085,49.44],[87.575,57.913],[78.865,49.3]]},{"c":[37.638,25.263],"p":[[37.695,17.017],[46.065,25.28],[37.595,33.543],[29.205,25.315]]},{"c":[50.012,37.154],"p":[[50.0,28.852],[58.45,37.15],[50.02,45.518],[41.55,37.22]]},{"c":[62.487,49.208],"p":[[62.465,40.826],[70.955,49.23],[62.425,57.633],[53.975,49.16]]},{"c":[75.058,61.442],"p":[[74.97,52.941],[83.66,61.485],[75.15,69.958],[66.48,61.345]]},{"c":[25.152,37.202],"p":[[25.25,28.922],[33.64,37.185],[25.07,45.518],[16.66,37.255]]},{"c":[37.543,49.193],"p":[[37.635,40.826],[46.025,49.195],[37.555,57.633],[29.005,49.23]]},{"c":[50.007,61.299],"p":[[50.02,52.871],[58.49,61.31],[49.98,69.748],[41.47,61.345]]},{"c":[62.578,73.603],"p":[[62.545,65.056],[71.195,73.669],[62.585,82.143],[54.015,73.564]]},{"c":[12.533,49.329],"p":[[12.705,40.896],[21.095,49.23],[12.425,57.773],[3.955,49.44]]},{"c":[24.948,61.411],"p":[[25.03,52.941],[33.52,61.345],[24.89,69.958],[16.38,61.52]]},{"c":[37.445,73.583],"p":[[37.495,65.056],[46.065,73.529],[37.415,82.143],[28.845,73.669]]},{"c":[50.015,85.897],"p":[[50.02,77.311],[58.65,85.924],[50.02,94.538],[41.43,85.924]]}]};
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COL = M.COLORI.map(c => c.hex);
-const VH = 1000 / GEO.ratio;
-const pt = p => [p[0] * 10, p[1] * VH / 100];
-const euro = n => n.toLocaleString('it-IT') + ' €';
+const euro = n => (n * 1000).toLocaleString('it-IT') + ' €';
+const mila = n => n >= 1000 ? (n / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 }) + ' mln' : n + ' mila';
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const imgCarta = (id, col) => { const c = M.CARTE[id]; const nome = c.img === 'cantiere' ? 'cantiere' : `${c.img}-${M.COLORI[col].id}`; return `img/${nome}.webp`; };
+const colId = p => M.COLORI[S.giocatori[p].col].id;
+const W = 1480, H = 900;
+
+// ---------- geometria: un 8 sdraiato, caselle a distanza uguale ----------
+const POS = (() => {
+  const a = 680, b = 1050, N = 4000, pts = [], len = [0];
+  for (let i = 0; i <= N; i++) { const t = Math.PI / 2 + 2 * Math.PI * i / N, s = Math.sin(t), c = Math.cos(t), d = 1 + s * s; pts.push([W / 2 + a * c / d, H / 2 + b * s * c / d]); }
+  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const T = len[len.length - 1], out = []; let j = 0;
+  for (let k = 0; k < M.L; k++) { const L = T * k / M.L; while (len[j + 1] < L) j++; out.push(pts[j]); }
+  POS_STRADA = pts.filter((_, i) => i % 20 === 0);
+  return out;
+})();
+var POS_STRADA;
 
 let mioId; try { mioId = localStorage.getItem('metropoli-id'); } catch (e) {}
 if (!mioId) { mioId = Math.random().toString(36).slice(2, 10); try { localStorage.setItem('metropoli-id', mioId); } catch (e) {} }
 
 let S = null, ver = 0, code = '', locale = false;
-let cartaSel = -1, ultimoEv = -1, coda = [], animando = false, occupato = false, timerBot = null, ultimoCambio = Date.now();
-let soldiMostrati = null, nuovi = new Set();
+let ultimoEv = -1, coda = [], animando = false, occupato = false, timerBot = null, ultimoCambio = Date.now();
+let modo = null, selDa = -1, selTr = -1, nTruppe = 2, posMostrata = [], imperoMostrato = null, ultimoAttacco = null;
 
 const io = () => S ? S.giocatori.findIndex(g => g.id === mioId) : -1;
 const mioTurno = () => S && S.fase === 'gioco' && S.turno === io();
 
-function avviso(t) { const a = $('avviso'); a.textContent = t; a.classList.add('su'); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove('su'), 2800); }
+function avviso(t) { const a = $('avviso'); a.textContent = t; a.classList.add('su'); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove('su'), 3200); }
 function mostra(id) { document.querySelectorAll('.schermo').forEach(s => s.classList.toggle('attivo', s.id === id)); }
 
 // ---------- rete ----------
@@ -52,13 +63,15 @@ setInterval(() => { if (!occupato) aggiorna(false); }, 1000);
 function ricevuto() {
   ultimoCambio = Date.now();
   if (S.fase === 'attesa') { disegna(); return; }
-  if (ultimoEv < 0) ultimoEv = S.nev; // prima volta: niente animazioni vecchie
-  const nuoviEv = S.ev.filter(e => e.id > ultimoEv);
+  const primo = ultimoEv < 0;
+  if (primo) ultimoEv = S.nev;
+  const nuovi = S.ev.filter(e => e.id > ultimoEv);
   ultimoEv = S.nev;
-  nuovi = new Set(nuoviEv.filter(e => e.t === 'edificio').map(e => e.k + ':' + e.n));
-  if (!mioTurno()) cartaSel = -1;
+  // le pedine si spostano solo con l'animazione dei dadi
+  S.giocatori.forEach((g, p) => { if (posMostrata[p] == null || primo || !nuovi.some(e => e.t === 'dado' && e.p === p) && !coda.some(e => e.t === 'dado' && e.p === p)) posMostrata[p] = g.pos; });
+  if (!mioTurno()) { modo = null; selDa = -1; selTr = -1; }
   disegna();
-  coda.push(...nuoviEv);
+  coda.push(...nuovi);
   anima();
 }
 
@@ -97,6 +110,7 @@ $('bEntra').onclick = async () => {
       if (!r) { $('homeErr').textContent = 'Nessuna partita con questo codice.'; return; }
       code = c; locale = false;
       const s = r.state;
+      if (!s.caselle) { $('homeErr').textContent = 'Questa partita è della versione vecchia. Creane una nuova.'; return; }
       if (s.giocatori.some(g => g.id === mioId) || s.fase !== 'attesa') { S = s; ver = r.version; history.replaceState(null, '', '?c=' + c); ricevuto(); return; }
       if (s.giocatori.length >= 4) { $('homeErr').textContent = 'La partita è piena.'; return; }
       M.aggiungi(s, { id: mioId, nome: n });
@@ -113,7 +127,6 @@ $('bCopia').onclick = async () => {
 };
 $('bBot').onclick = () => agisci(s => { const n = ['Marco', 'Giulia', 'Sara', 'Luca'].find(x => !s.giocatori.some(g => g.nome === x)) || 'Computer'; return M.aggiungi(s, { id: 'bot' + Math.random().toString(36).slice(2, 7), nome: n, bot: true }) ? null : 'La partita è piena.'; });
 $('bInizia').onclick = () => agisci(s => M.inizia(s) ? null : 'Servono almeno 2 giocatori. Aggiungi un computer o aspetta un amico.');
-$('bPasso').onclick = () => { cartaSel = -1; agisci(s => M.passa(s, io(), false)); };
 $('bRegole').onclick = regole;
 $('bAudio').onclick = () => Suoni.cambia(); Suoni.aggiornaBottone();
 
@@ -127,135 +140,133 @@ function disegnaSala() {
   $('bBot').disabled = S.giocatori.length >= 4;
 }
 
+// ---------- scala del tabellone ----------
+function adatta() {
+  const a = $('area'), f = Math.min(a.clientWidth / W, a.clientHeight / H);
+  $('tav').style.transform = `translate(-50%,-50%) scale(${f})`;
+}
+addEventListener('resize', adatta);
+
+// strada sotto le caselle
+{
+  const d = 'M' + POS_STRADA.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
+  $('strada').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('strada').innerHTML = `<path d="${d}" class="asfalto"/><path d="${d}" class="riga"/>`;
+}
+
 // ---------- disegno ----------
 function disegna() {
   if (!S) { mostra('home'); return; }
   if (S.fase === 'attesa') return disegnaSala();
-  mostra('gioco');
-  disegnaMappa(); disegnaLato();
+  mostra('gioco'); adatta();
+  disegnaCaselle(); disegnaPedine(); disegnaLato();
   programmaBot();
 }
 
-function bersagliOra() {
-  if (!mioTurno() || cartaSel < 0) return null;
-  const id = S.giocatori[io()].mano[cartaSel];
-  return id ? M.bersagli(S, io(), id) : null;
+// quali caselle si possono cliccare adesso
+function validi() {
+  if (!mioTurno() || !modo) return null;
+  const me = io();
+  if (modo === 'costruisci') return M.TERRENI.filter(k => !M.puoCostruire(S, me, k));
+  if (modo === 'truppe') return M.mie(S, me).filter(k => S.caselle[k].tr < M.MAX_TRUPPE);
+  if (modo === 'attaccaDa') return M.mie(S, me).filter(k => S.caselle[k].tr >= 2 && M.VICINI[k].some(a => !M.puoAttaccare(S, me, k, a)));
+  if (modo === 'attaccaA') return M.VICINI[selDa].filter(a => !M.puoAttaccare(S, me, selDa, a));
+  return null;
 }
 
-function disegnaMappa() {
-  const sprite = [], tags = [];
-  const bs = bersagliOra();
-  S.quartieri.forEach((q, k) => {
-    const g = GEO.q[k], c = g.c, [t, r, b, l] = g.p;
-    const vert = [t, l, r, b];
-    const halfH = b[1] - c[1];
-    q.slot.forEach((tipo, n) => {
-      if (!tipo) return;
-      const v = vert[n], qx = (v[0] + c[0]) / 2, qy = (v[1] + c[1]) / 2;
-      const col = q.own >= 0 ? M.COLORI[S.giocatori[q.own].col].id : 'arancio';
-      sprite.push({ y: qy, h: `<img class="edificio${nuovi.has(k + ':' + n) ? ' nuovo' : ''}" src="img/${tipo}-${col}.webp" alt="" style="left:${qx}%;top:${qy + halfH * 0.42}%">` });
-    });
-    if (q.own >= 0) {
-      const gg = S.giocatori[q.own];
-      tags.push(`<div class="etichetta" style="left:${c[0]}%;top:${b[1] - halfH * 0.18}%;border-color:${COL[gg.col]}">${q.ab} abitanti</div>`);
-    } else tags.push(`<div class="etichetta libera" style="left:${c[0]}%;top:${c[1]}%">Libero</div>`);
-  });
-  sprite.sort((a, b) => a.y - b.y);
-  $('strato').innerHTML = sprite.map(s => s.h).join('');
-  $('etichette').innerHTML = tags.join('');
-  const z = $('zone');
-  z.setAttribute('viewBox', `0 0 1000 ${VH}`);
-  z.innerHTML = S.quartieri.map((q, k) => {
-    const pts = GEO.q[k].p.map(p => pt(p).join(',')).join(' ');
-    let cl = 'zona', st = '';
-    if (q.own >= 0) { const h = COL[S.giocatori[q.own].col]; st = `fill:${h}24;stroke:${h};stroke-width:4`; } else cl += ' libera';
-    if (bs) { if (bs.includes(k)) { cl += ' bersaglio'; st = ''; } else cl += ' spenta'; }
-    return `<polygon class="${cl}" data-k="${k}" points="${pts}" style="${st}"></polygon>`;
+function disegnaCaselle() {
+  const ok = validi();
+  $('caselle').innerHTML = M.CASELLE.map((c, k) => {
+    if (k === 20) return '';
+    const [x, y] = POS[k], st = S.caselle[k];
+    const pos = `left:${x}px;top:${y}px`;
+    let cl = 'cas';
+    if (ok) cl += ok.includes(k) ? ' ok' : ' spenta';
+    if (k === selDa || k === selTr) cl += ' scelta';
+    if (c.tipo === 'partenza') return `<div class="${cl} partenza" data-k="${k}" style="${pos}"><b>PARTENZA</b><small>+${M.STIPENDIO} mila<br>ogni passaggio</small></div>`;
+    if (c.tipo === 'caserma') return `<div class="${cl} caserma" data-k="${k}" style="${pos}"><span class="icona">⚔️</span><b>CASERMA</b><small>+2 truppe gratis</small></div>`;
+    const q = M.QUARTIERI[c.q], o = st.own;
+    let img = '', sotto = `${mila(c.prezzo)}`;
+    if (o >= 0) {
+      const id = colId(o);
+      img = st.liv ? `<img src="img/${['', 'casa', 'palazzo', 'hotel'][st.liv]}-${id}.webp" alt="">` : `<img class="band" src="img/bandiera-${id}.webp" alt="">`;
+      sotto = `affitto ${mila(M.affitto(S, k))}`;
+      cl += ' presa';
+    } else img = '<img class="libero" src="img/cantiere.webp" alt="">';
+    const compl = M.completo(S, k);
+    return `<div class="${cl}${compl ? ' completo' : ''}" data-k="${k}" style="${pos};--q:${q[1]};${o >= 0 ? '--o:' + COL[S.giocatori[o].col] : ''}">
+      ${img}
+      <div class="nome">${esc(c.nome)}</div><div class="prezzo">${sotto}</div>
+      ${st.tr ? `<div class="truppe">⚔ ${st.tr}</div>` : ''}${compl ? '<div class="corona">★</div>' : ''}</div>`;
+  }).join('');
+}
+function disegnaPedine() {
+  $('pedine').innerHTML = S.giocatori.map((g, p) => {
+    if (g.fuori) return '';
+    const k = posMostrata[p] ?? g.pos, [x, y] = POS[k];
+    const off = (k % 20 === 0 ? [[-62, 0], [62, 0], [0, -62], [0, 62]] : [[-24, -24], [24, -24], [-24, 24], [24, 24]])[p];
+    return `<div class="pedina${p === S.turno ? ' ora' : ''}" id="ped${p}" style="left:${x + off[0]}px;top:${y + off[1]}px;background:${COL[g.col]}">${esc(g.nome[0].toUpperCase())}</div>`;
   }).join('');
 }
 
-$('zone').addEventListener('click', e => {
-  const t = e.target.closest('[data-k]'); if (!t || !S) return;
-  const k = +t.dataset.k, bs = bersagliOra();
-  if (bs) {
-    if (bs.includes(k)) { const i = cartaSel; cartaSel = -1; agisci(s => M.gioca(s, io(), i, k)); }
-    else avviso('Lì questa carta non si gioca: clicca un quartiere illuminato.');
-    return;
-  }
-  const q = S.quartieri[k];
-  const chi = q.own >= 0 ? S.giocatori[q.own].nome : 'nessuno';
-  avviso(q.own >= 0 ? `Quartiere di ${chi}: ${q.ab} abitanti su ${M.posti(q)} posti.` : 'Terreno libero: si prende con la carta Compra terreno.');
-});
-
 function guida() {
   const me = io(), g = S.giocatori[me];
-  if (!mioTurno()) return null;
-  if (cartaSel >= 0) {
-    const id = g.mano[cartaSel], bs = M.bersagli(S, me, id);
-    return { t: `Hai scelto: ${M.CARTE[id].nome}`, p: bs[0] === -1 ? 'Carta giocata.' : 'Ora clicca sulla mappa un quartiere illuminato. Per cambiare carta, clicca di nuovo la carta.' };
-  }
-  if (S.giro === 1) return { t: 'Tocca a te!', p: 'Scegli UNA carta qui sotto, poi clicca sulla mappa dove giocarla. Prova con la Casa: arriva subito gente nel tuo quartiere.', guida: true };
-  if (S.giro === 2) return { t: 'Tocca a te!', p: 'A ogni turno incassi gli affitti: 2 € per abitante, più hotel e negozi. Ora prova a prendere un terreno libero con Compra terreno, o attacca un vicino.', guida: true };
-  return { t: 'Tocca a te!', p: 'Gioca una carta, oppure Passo per tenerle. Vince chi ha più abitanti alla fine.' };
+  if (S.fase === 'fine') { const v = S.giocatori[S.vincitore]; return { t: `Vince ${v.nome}!`, p: S.perche === 'meta' ? 'Il suo impero vale più di un milione.' : S.perche === 'ultimo' ? 'Tutti gli altri sono in bancarotta.' : 'Finito il tempo: il suo impero vale di più.' }; }
+  if (!mioTurno()) { const ora = S.giocatori[S.turno]; return { t: `Tocca a ${ora.nome}`, p: ora.bot ? 'Il computer sta giocando...' : 'Aspetta la sua mossa.' }; }
+  const primo = S.giro === 1, c = M.CASELLE[g.pos];
+  if (S.step === 'dado') return { t: 'Tocca a te!', p: primo ? 'Premi "Tira i dadi". La tua pedina avanza sulla strada.' : 'Tira i dadi per muoverti.', guida: primo };
+  if (S.step === 'compra') return { t: `Sei su ${c.nome}`, p: `È libera. Comprala: chi ci passa sopra ti paga l'affitto.` + (primo ? ' Più vie dello stesso colore hai, meglio è.' : ''), guida: primo };
+  if (modo === 'costruisci') return { t: 'Costruisci', p: 'Clicca una tua casella illuminata. Terreno → Casa → Palazzo → Hotel. Ogni piano fa salire l\'affitto.' };
+  if (modo === 'truppe') return { t: 'Arruola truppe', p: selTr < 0 ? 'Clicca la tua casella dove mettere le truppe. Le truppe difendono e servono per attaccare.' : 'Scegli quante truppe e conferma.' };
+  if (modo === 'attaccaDa') return { t: 'Attacca', p: 'Clicca la tua casella da cui partire (servono almeno 2 truppe).' };
+  if (modo === 'attaccaA') return { t: 'Attacca', p: 'Ora clicca la casella del rivale da prendere (è illuminata).' };
+  if (primo) return { t: 'Ora puoi fare altro', p: 'Costruisci per far salire l\'affitto, arruola truppe per difenderti e attaccare. Quando hai finito, premi "Fine turno".', guida: true };
+  return { t: 'Le tue mosse', p: 'Costruisci, arruola o attacca. Poi "Fine turno".' };
 }
 
 function disegnaLato() {
   const me = io(), g = S.giocatori[me];
-  $('pGiro').textContent = `Giro ${S.giro} di ${M.GIRI}`;
-  $('pGiroBar').style.width = (S.giro / M.GIRI * 100) + '%';
+  $('pGiro').textContent = `Giro ${S.giro}`;
   $('pCodice').textContent = locale ? 'Partita contro il computer' : 'Codice ' + code;
   if (g) {
-    if (soldiMostrati == null) soldiMostrati = g.soldi;
-    contaSoldi(g.soldi);
-    $('abit').textContent = M.abitantiDi(S, me);
-    $('rendita').textContent = `Al prossimo turno incassi +${euro(M.renditaDi(S, me))}`;
+    const v = M.valore(S, me);
+    contaImpero(v);
+    $('soldi').textContent = euro(g.soldi);
+    $('metaBar').style.width = Math.min(100, v / M.META * 100) + '%';
+    $('metaTxt').textContent = v >= M.META ? 'Un milione!' : `Ti mancano ${euro(M.META - v)} per vincere`;
   }
   $('cassa').hidden = !g;
-  const t = $('turno');
-  if (S.fase === 'fine') {
-    const v = S.giocatori[S.vincitore];
-    t.className = 'turno mio'; t.innerHTML = `<h3>Vince ${esc(v.nome)}!</h3><p>${M.abitantiDi(S, S.vincitore)} abitanti. Ricarica la pagina per una nuova partita.</p>`;
-  } else if (mioTurno()) {
-    if (!disegna.mio) { disegna.mio = 1; Suoni.suona('turno'); }
-    const gd = guida();
-    t.className = 'turno ' + (gd.guida ? 'guida' : 'mio'); t.innerHTML = `<h3>${esc(gd.t)}</h3><p>${esc(gd.p)}</p>`;
-  } else {
-    disegna.mio = 0;
-    const ora = S.giocatori[S.turno];
-    t.className = 'turno'; t.innerHTML = `<h3>Tocca a ${esc(ora.nome)}</h3><p>${ora.bot ? 'Il computer sceglie una carta...' : 'Aspetta la sua mossa.'}</p>`;
+  const gd = guida(), t = $('turno');
+  t.className = 'turno' + (gd.guida ? ' guida' : mioTurno() ? ' mio' : '');
+  t.innerHTML = `<h3>${esc(gd.t)}</h3><p>${esc(gd.p)}</p>`;
+  $('dadi').innerHTML = `<div class="dado">${S.dadi[0]}</div><div class="dado">${S.dadi[1]}</div>`;
+  // bottoni
+  let b = '';
+  if (mioTurno() && !animando) {
+    if (S.step === 'dado') b = `<button class="primario grande pulsa" data-a="tira">🎲 Tira i dadi</button>`;
+    else if (S.step === 'compra') { const c = M.CASELLE[g.pos], ce = g.soldi >= c.prezzo;
+      b = `<div class="offerta" style="--q:${M.QUARTIERI[c.q][1]}"><div class="banda">${esc(M.QUARTIERI[c.q][0])}</div><b>${esc(c.nome)}</b><span>Prezzo ${euro(c.prezzo)} · affitto ${euro(M.affitto(S, g.pos))}</span></div>
+        <div class="due"><button class="primario${S.giro === 1 ? ' pulsa' : ''}" data-a="compra" ${ce ? '' : 'disabled'}>Compra</button><button data-a="nocompra">No grazie</button></div>${ce ? '' : '<small class="no">Non hai abbastanza soldi.</small>'}`; }
+    else if (modo === 'truppe' && selTr >= 0) {
+      const max = Math.max(1, Math.min(M.MAX_TRUPPE - S.caselle[selTr].tr, Math.floor(g.soldi / M.PREZZO_TRUPPA)));
+      nTruppe = Math.min(Math.max(1, nTruppe), max);
+      b = `<div class="conta"><button data-a="meno" aria-label="Meno truppe">−</button><b>${nTruppe} truppe</b><button data-a="piu" aria-label="Più truppe">+</button></div>
+        <div class="due"><button class="primario" data-a="arruola">Arruola per ${euro(nTruppe * M.PREZZO_TRUPPA)}</button><button data-a="annulla">Annulla</button></div>`;
+    } else if (modo) b = `<button class="grande" data-a="annulla">Annulla</button>`;
+    else b = `<div class="tre">
+      <button data-a="costruisci" ${S.costruito ? 'disabled title="Una costruzione per turno"' : ''}>🏗️ Costruisci</button>
+      <button data-a="truppe">⚔️ Truppe <small>${mila(M.PREZZO_TRUPPA)} l'una</small></button>
+      <button data-a="attacca">🎯 Attacca</button></div>
+      <button class="primario grande" data-a="fine">Fine turno</button>`;
   }
-  // mano
-  if (g) {
-    const mia = mioTurno();
-    const consiglio = mia && cartaSel < 0 && S.giro === 1 ? g.mano.indexOf('casa') : -1;
-    $('mano').innerHTML = g.mano.length ? g.mano.map((id, i) => {
-      const c = M.CARTE[id], no = M.perche(S, me, id);
-      return `<button class="carta${i === cartaSel ? ' scelta' : ''}${no ? ' no' : ''}${i === consiglio ? ' consiglio' : ''}" data-i="${i}" ${mia ? '' : 'tabindex="-1"'}>
-        <span class="figura"><img src="${imgCarta(id, g.col)}" alt=""></span>
-        <span><b>${c.nome}</b><small>${c.testo}</small>${no ? `<em>${no}</em>` : ''}</span>
-        <span class="costo${c.costo ? '' : ' zero'}">${c.costo ? euro(c.costo) : 'gratis'}</span></button>`;
-    }).join('') : '<div class="vuota">Nessuna carta in mano.</div>';
-  } else $('mano').innerHTML = '';
-  $('bPasso').hidden = !mioTurno();
-  $('giocatori').innerHTML = S.giocatori.map((x, p) => `<div class="gioc${p === S.turno && S.fase === 'gioco' ? ' ora' : ''}${x.fuori ? ' fuori' : ''}"><span class="dot" style="background:${COL[x.col]}"></span><div><b>${esc(x.nome)}</b>${p === me ? ' (tu)' : ''}<small>${M.mie(S, p).length} quartieri · ${euro(x.soldi)} · ${x.mano.length} carte</small></div><div class="num">${M.abitantiDi(S, p)}<small><br>abitanti</small></div></div>`).join('');
-  $('diario').innerHTML = S.log.map(l => `<div>${esc(l)}</div>`).join('');
+  $('azioni').innerHTML = b;
+  $('giocatori').innerHTML = '<h4>Imperi</h4>' + S.giocatori.map((x, p) => `<div class="gioc${p === S.turno && S.fase === 'gioco' ? ' ora' : ''}${x.fuori ? ' fuori' : ''}"><span class="dot" style="background:${COL[x.col]}"></span><div><b>${esc(x.nome)}</b>${p === me ? ' (tu)' : ''}<small>${x.fuori ? 'in bancarotta' : `${M.mie(S, p).length} vie · ${M.truppeDi(S, p)} truppe · cassa ${mila(x.soldi)}`}</small></div><div class="num">${mila(M.valore(S, p))}</div></div>`).join('');
+  $('diario').innerHTML = '<h4>Cosa succede</h4>' + S.log.slice(0, 7).map(l => `<div>${esc(l)}</div>`).join('');
 }
-
-$('mano').addEventListener('click', e => {
-  const b = e.target.closest('[data-i]'); if (!b || !mioTurno()) return;
-  const i = +b.dataset.i, me = io(), id = S.giocatori[me].mano[i];
-  const no = M.perche(S, me, id); if (no) { avviso(no + '.'); return; }
-  Suoni.suona('carta');
-  if (cartaSel === i) { cartaSel = -1; disegna(); return; }
-  const bs = M.bersagli(S, me, id);
-  if (bs[0] === -1) { cartaSel = -1; agisci(s => M.gioca(s, me, i, -1)); return; }
-  cartaSel = i; disegna();
-});
-
-let tween = null;
-function contaSoldi(fine) {
-  const el = $('soldi'), da = soldiMostrati;
-  soldiMostrati = fine;
+let tween;
+function contaImpero(fine) {
+  const el = $('impero'), da = imperoMostrato ?? fine;
+  imperoMostrato = fine;
   if (da === fine) { el.textContent = euro(fine); return; }
   cancelAnimationFrame(tween);
   const t0 = performance.now();
@@ -263,12 +274,52 @@ function contaSoldi(fine) {
   tween = requestAnimationFrame(passo);
 }
 
+// ---------- clic ----------
+$('azioni').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled || !mioTurno()) return;
+  const a = b.dataset.a, me = io();
+  if (a === 'tira') agisci(s => M.tira(s, me));
+  else if (a === 'compra') agisci(s => M.compra(s, me, true));
+  else if (a === 'nocompra') agisci(s => M.compra(s, me, false));
+  else if (a === 'fine') { modo = null; agisci(s => M.fineTurno(s, me)); }
+  else if (a === 'annulla') { modo = null; selDa = -1; selTr = -1; disegna(); }
+  else if (a === 'costruisci') { modo = 'costruisci'; if (!validi().length) { modo = null; avviso(M.mie(S, me).length ? 'Non hai abbastanza soldi per costruire.' : 'Prima compra una casella.'); } disegna(); }
+  else if (a === 'truppe') { modo = 'truppe'; selTr = -1; if (!validi().length) { modo = null; avviso('Prima compra una casella dove mettere le truppe.'); } disegna(); }
+  else if (a === 'attacca') { modo = 'attaccaDa'; selDa = -1; if (!validi().length) { modo = null; avviso('Per attaccare serve una tua casella con almeno 2 truppe vicina a una casella di un rivale.'); } disegna(); }
+  else if (a === 'piu') { nTruppe++; disegna(); }
+  else if (a === 'meno') { nTruppe--; disegna(); }
+  else if (a === 'arruola') { const k = selTr, n = nTruppe; modo = null; selTr = -1; agisci(s => M.arruola(s, me, k, n)); }
+});
+$('caselle').addEventListener('click', e => {
+  const t = e.target.closest('[data-k]'); if (!t || !S) return;
+  const k = +t.dataset.k, ok = validi(), me = io();
+  if (ok) {
+    if (!ok.includes(k)) { avviso('Clicca una casella illuminata, oppure Annulla.'); return; }
+    if (modo === 'costruisci') { modo = null; agisci(s => M.costruisci(s, me, k)); }
+    else if (modo === 'truppe') { selTr = k; nTruppe = 2; disegna(); }
+    else if (modo === 'attaccaDa') { selDa = k; modo = 'attaccaA'; disegna(); }
+    else if (modo === 'attaccaA') { const da = selDa; modo = null; selDa = -1; ultimoAttacco = { da, a: k }; agisci(s => M.attacca(s, me, da, k)); }
+    return;
+  }
+  info(k);
+});
+function info(k) {
+  const c = M.CASELLE[k], st = S.caselle[k];
+  if (c.tipo === 'partenza') return finestra(`<h2>Partenza</h2><p>Sta al centro dell'8: ci passi due volte a ogni giro. Ogni volta prendi ${euro(M.STIPENDIO)}.</p>`);
+  if (c.tipo === 'caserma') return finestra(`<h2>Caserma</h2><p>Se ti fermi qui ricevi 2 truppe gratis sulla tua casella più esposta.</p>`);
+  const q = M.QUARTIERI[c.q], o = st.own;
+  const righe = [0, 1, 2, 3].map(l => `<tr${l === st.liv && o >= 0 ? ' class="ora"' : ''}><td>${M.EDIFICI[l]}</td><td>${l ? euro(M.costoEdificio(k, l)) : euro(c.prezzo)}</td><td>${euro(Math.round(c.prezzo * 0.15 * [1, 4, 10, 25][l]))}</td></tr>`).join('');
+  finestra(`<h2>${esc(c.nome)}</h2><p class="q" style="--q:${q[1]}">Quartiere ${esc(q[0])} (3 vie)</p>
+    <p>${o >= 0 ? `Di <b>${esc(S.giocatori[o].nome)}</b> · ${M.EDIFICI[st.liv]} · ${st.tr} truppe` : 'Libera: la compri se ci finisci sopra.'}</p>
+    <table class="tab"><tr><th></th><th>Costa</th><th>Affitto</th></tr>${righe}</table>
+    <p class="sotto">Se hai tutte e 3 le vie del quartiere, l'affitto raddoppia (★).</p>`);
+}
+
 // ---------- animazioni ----------
-function centroK(k) { return GEO.q[k].c; }
 function vola(k, testo, meno) {
-  const c = centroK(k), d = document.createElement('div');
+  const [x, y] = POS[k], d = document.createElement('div');
   d.className = 'volo' + (meno ? ' meno' : ''); d.textContent = testo;
-  d.style.left = c[0] + '%'; d.style.top = c[1] + '%';
+  d.style.left = x + 'px'; d.style.top = (y - 40) + 'px';
   $('volanti').appendChild(d); setTimeout(() => d.remove(), 2300);
 }
 function volaSoldi(d) {
@@ -276,73 +327,83 @@ function volaSoldi(d) {
   s.textContent = (d > 0 ? '+' : '') + euro(d); s.style.color = d > 0 ? '#7cf0a8' : '#ff9d92';
   $('voloSoldi').appendChild(s); setTimeout(() => s.remove(), 2100);
 }
-async function omini(da, a, n) {
-  if (a < 0) { vola(da, `-${n} abitanti`, true); return; }
-  const A = centroK(da), B = centroK(a), dots = [];
-  for (let i = 0; i < Math.min(6, Math.max(2, Math.round(n / 4))); i++) {
-    const o = document.createElement('div'); o.className = 'omino';
-    o.style.left = (A[0] + (Math.random() - .5) * 4) + '%'; o.style.top = (A[1] + (Math.random() - .5) * 3) + '%';
-    $('volanti').appendChild(o); dots.push(o);
+async function muovi(e) {
+  $('dadi').classList.add('gira'); Suoni.suona('dadi');
+  await wait(550);
+  $('dadi').classList.remove('gira');
+  $('dadi').innerHTML = `<div class="dado">${e.d[0]}</div><div class="dado">${e.d[1]}</div>`;
+  const passi = e.d[0] + e.d[1];
+  for (let i = 1; i <= passi; i++) {
+    posMostrata[e.p] = (e.da + i) % M.L;
+    const el = $('ped' + e.p);
+    if (el) { const [x, y] = POS[posMostrata[e.p]], off = (posMostrata[e.p] % 20 === 0 ? [[-62, 0], [62, 0], [0, -62], [0, 62]] : [[-24, -24], [24, -24], [-24, 24], [24, 24]])[e.p]; el.style.left = x + off[0] + 'px'; el.style.top = y + off[1] + 'px'; el.classList.remove('salta'); void el.offsetWidth; el.classList.add('salta'); }
+    Suoni.suona('passo');
+    await wait(170);
   }
-  vola(da, `-${n} abitanti`, true);
-  await wait(60);
-  dots.forEach((o, i) => { o.style.transitionDelay = (i * 90) + 'ms'; o.style.left = (B[0] + (Math.random() - .5) * 4) + '%'; o.style.top = (B[1] + (Math.random() - .5) * 3) + '%'; });
-  await wait(1300);
-  vola(a, `+${n} abitanti`);
-  setTimeout(() => dots.forEach(o => o.remove()), 700);
+  posMostrata[e.p] = e.a;
 }
-function mostraGiocata(e) {
-  const g = S.giocatori[e.p], c = M.CARTE[e.c], el = $('giocata');
-  el.innerHTML = `<img src="${imgCarta(e.c, g.col)}" alt=""><div><h3><span class="dot" style="display:inline-block;background:${COL[g.col]};margin-right:8px"></span>${esc(g.nome)} gioca: ${c.nome}</h3><p>${c.testo}</p></div>`;
-  el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-}
-async function dadi(e) {
-  const ga = S.giocatori[e.p], gd = S.giocatori[e.dif];
-  const d = (arr, c) => arr.map(x => `<div class="dado" style="background:${c}">${x}</div>`).join('');
-  finestra(`<h2>${e.vinto ? esc(ga.nome) + ' conquista il quartiere!' : esc(gd.nome) + ' si difende!'}</h2>
-    <p><b>${esc(ga.nome)}</b> attacca: 2 dadi + ${e.bonusA} (quartieri suoi vicini)</p>
-    <div class="dadi">${d(e.da, COL[ga.col])}<span class="tot">= ${e.da[0] + e.da[1] + e.bonusA}</span></div>
-    <p><b>${esc(gd.nome)}</b> difende: 2 dadi + ${e.bonusD} (edifici nel quartiere)</p>
-    <div class="dadi">${d(e.dd, COL[gd.col])}<span class="tot">= ${e.dd[0] + e.dd[1] + e.bonusD}</span></div>
-    <p>${e.vinto ? 'Il quartiere passa a ' + esc(ga.nome) + ' con tutti gli edifici.' : esc(ga.nome) + ' paga i danni.'} In pareggio vince chi difende.</p>`, 3200);
+async function dadiAttacco(e) {
+  const ga = S.giocatori[e.p], gd = S.giocatori[e.dif], me = io();
+  const d = (arr, c) => arr.map(x => `<div class="dado" style="background:${c};color:#fff">${x}</div>`).join('');
+  const ancora = e.p === me && mioTurno() && !e.conq && !M.puoAttaccare(S, me, e.da, e.a);
+  Suoni.suona('dadi');
+  setTimeout(() => Suoni.suona((e.p === me ? e.conq : e.dif === me ? !e.conq : e.conq) ? 'vinci' : 'sconfitta'), 450);
+  finestra(`<h2>${e.conq ? esc(ga.nome) + ' conquista ' + esc(M.CASELLE[e.a].nome) + '!' : 'Battaglia su ' + esc(M.CASELLE[e.a].nome)}</h2>
+    <p><b>${esc(ga.nome)}</b> attacca da ${esc(M.CASELLE[e.da].nome)}</p><div class="dadi">${d(e.dA, COL[ga.col])}</div>
+    <p><b>${esc(gd.nome)}</b> difende</p><div class="dadi">${d(e.dD, COL[gd.col])}</div>
+    <p>Si confrontano i dadi più alti. In pareggio vince chi difende.<br>${esc(ga.nome)} perde <b>${e.persiA}</b> truppe, ${esc(gd.nome)} perde <b>${e.persiD}</b>.</p>
+    ${e.conq ? `<p class="bene">La casella passa a ${esc(ga.nome)}${['', ' con la sua Casa', ' con il suo Palazzo', ' con il suo Hotel'][S.caselle[e.a].liv]}!</p>` : ''}`,
+    ancora ? 0 : 3400, ancora ? `<button class="primario" id="bAncora">Attacca ancora</button>` : '');
+  if (ancora) $('bAncora').onclick = () => { chiudi(); const { da, a } = e; agisci(s => M.attacca(s, me, da, a)); };
   await new Promise(r => { const t = setInterval(() => { if ($('velo').hidden) { clearInterval(t); r(); } }, 150); });
 }
 async function anima() {
   if (animando) return;
-  animando = true;
+  animando = true; disegnaLato();
   const me = io();
   while (coda.length) {
     const e = coda.shift();
-    if (e.t === 'carta') Suoni.suona('gioca');
-    if (e.t === 'carta' && e.p !== me) { mostraGiocata(e); await wait(1700); $('giocata').hidden = true; }
-    else if (e.t === 'soldi') { if (e.p === me) { volaSoldi(e.d); Suoni.suona(e.d >= 0 ? 'soldi' : 'perdi'); } }
-    else if (e.t === 'edificio') { Suoni.suona('costruisci'); vola(e.k, e.ab ? `+${e.ab} abitanti` : 'Nuovo edificio!'); await wait(500); }
-    else if (e.t === 'trasloco') { Suoni.suona('trasloco'); await omini(e.da, e.a, e.n); }
-    else if (e.t === 'dadi') { Suoni.suona('dadi'); setTimeout(() => Suoni.suona((e.p === me ? e.vinto : e.dif === me ? !e.vinto : true) ? 'vinci' : 'sconfitta'), 500); await dadi(e); }
+    if (e.t === 'dado') { await muovi(e); }
+    else if (e.t === 'soldi') { if (e.p === me) { volaSoldi(e.d); if (e.mot === 'Partenza') Suoni.suona('soldi'); } if (e.mot === 'Partenza') vola(S.giocatori[e.p].pos, '+' + euro(e.d)); }
+    else if (e.t === 'affitto') { vola(e.k, `${S.giocatori[e.p].nome} paga ${euro(e.n)}`, e.p === me); Suoni.suona(e.p === me ? 'perdi' : e.a === me ? 'soldi' : 'click'); if (e.p === me) volaSoldi(-e.n); if (e.a === me) volaSoldi(e.n); await wait(1100); }
+    else if (e.t === 'compra') { Suoni.suona('gioca'); vola(e.k, `${S.giocatori[e.p].nome} compra!`); pop(e.k); await wait(500); }
+    else if (e.t === 'costruisci') { Suoni.suona('costruisci'); vola(e.k, M.EDIFICI[e.liv] + '!'); pop(e.k); await wait(600); }
+    else if (e.t === 'truppe') { Suoni.suona('trasloco'); vola(e.k, `+${e.n} truppe`); pop(e.k); await wait(450); }
+    else if (e.t === 'attacco') await dadiAttacco(e);
+    else if (e.t === 'fuori') { Suoni.suona('sconfitta'); finestra(`<h2>${esc(S.giocatori[e.p].nome)} è in bancarotta!</h2><p>Non poteva pagare: esce dal gioco.</p>`, 3000); await new Promise(r => { const t = setInterval(() => { if ($('velo').hidden) { clearInterval(t); r(); } }, 150); }); }
   }
+  S.giocatori.forEach((g, p) => posMostrata[p] = g.pos);
   animando = false;
+  disegnaPedine(); disegnaLato();
+  if (mioTurno() && S.step === 'dado' && !anima.mio) { anima.mio = 1; Suoni.suona('turno'); }
+  if (!mioTurno()) anima.mio = 0;
   programmaBot();
-  if (S.fase === 'fine' && !anima.fine) { anima.fine = 1; Suoni.suona('fine'); const v = S.giocatori[S.vincitore]; finestra(`<h2>Vince ${esc(v.nome)}!</h2><p>${M.abitantiDi(S, S.vincitore)} abitanti nei suoi quartieri.</p><p>${S.giocatori.map((x, p) => esc(x.nome) + ': ' + M.abitantiDi(S, p)).join(' · ')}</p>`); }
+  if (S.fase === 'fine' && !anima.fine) {
+    anima.fine = 1; Suoni.suona('fine');
+    const v = S.giocatori[S.vincitore], gd = guida();
+    finestra(`<h2>${esc(gd.t)}</h2><p>${esc(gd.p)}</p><p>${S.giocatori.map((x, p) => esc(x.nome) + ': ' + euro(M.valore(S, p))).join('<br>')}</p>`, 0, '<button id="bNuova" class="primario">Nuova partita</button>');
+    $('bNuova').onclick = () => { location.href = location.pathname; };
+  }
 }
+function pop(k) { const el = document.querySelector(`.cas[data-k="${k}"]`); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } }
 
 // ---------- finestre ----------
-function finestra(html, chiudiDopo) {
-  $('finestra').innerHTML = html + '<button class="primario" id="bChiudi">Ok</button>';
+function finestra(html, chiudiDopo, extra = '') {
+  $('finestra').innerHTML = html + `<div class="due">${extra}<button ${extra ? '' : 'class="primario"'} id="bChiudi">${extra.includes('bAncora') ? 'Basta' : extra ? 'Chiudi' : 'Ok'}</button></div>`;
   $('velo').hidden = false;
-  $('bChiudi').onclick = chiudi; $('bChiudi').focus();
+  $('bChiudi').onclick = chiudi; ($('bAncora') || $('bChiudi')).focus();
   clearTimeout(finestra._t); if (chiudiDopo) finestra._t = setTimeout(chiudi, chiudiDopo);
 }
 function chiudi() { $('velo').hidden = true; clearTimeout(finestra._t); }
 $('velo').addEventListener('click', e => { if (e.target === $('velo')) chiudi(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('velo').hidden) chiudi(); else if (cartaSel >= 0) { cartaSel = -1; disegna(); } } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('velo').hidden) chiudi(); else if (modo) { modo = null; selDa = -1; selTr = -1; disegna(); } } });
 function regole() {
   finestra(`<h2>Come si gioca</h2><ol>
-  <li><b>Hai fino a 3 carte.</b> All'inizio del tuo turno peschi fino ad averne 3.</li>
-  <li><b>Giochi UNA carta</b> e la metti dove vuoi sulla mappa (i posti giusti si illuminano). Oppure premi <b>Passo</b> e tieni le carte.</li>
-  <li><b>Incassi a ogni turno:</b> 2 € per ogni abitante, più hotel e negozi.</li>
-  <li><b>Prendi quartieri</b> con Compra terreno (se è libero) o con Attacca (se è di un rivale: si tirano i dadi).</li>
-  <li><b>Ruba la gente</b> con la Festa in piazza.</li></ol>
-  <p>Dopo 12 giri vince chi ha più abitanti.</p>`);
+  <li><b>Tira i dadi</b> e avanza sulla strada a forma di 8. Ogni volta che passi dalla Partenza, al centro, prendi ${euro(M.STIPENDIO)}.</li>
+  <li><b>Compra</b> le vie libere dove ti fermi. Chi passa sulle tue vie ti paga l'affitto.</li>
+  <li><b>Costruisci</b> (una volta per turno): Casa, Palazzo, Hotel. Più alto, più affitto. Tutte e 3 le vie di un colore = affitto doppio ★.</li>
+  <li><b>Truppe</b>: costano ${euro(M.PREZZO_TRUPPA)} l'una e stanno sulle tue vie. Con 2 o più truppe puoi <b>attaccare</b> una via vicina di un rivale: si tirano i dadi come a Risiko. Se vinci, la via è tua con tutti gli edifici.</li>
+  <li><b>Vinci</b> quando il tuo impero (soldi + vie + edifici + truppe) vale 1.000.000 €. Chi non può pagare va in bancarotta.</li></ol>`);
 }
 
 // ---------- computer ----------
@@ -350,10 +411,10 @@ function programmaBot() {
   clearTimeout(timerBot);
   if (!S || S.fase !== 'gioco' || !S.giocatori[S.turno].bot) return;
   const host = locale || (S.giocatori.find(g => !g.bot) || {}).id === mioId;
-  const attesa = host ? 900 : Math.max(1500, 12000 - (Date.now() - ultimoCambio));
+  const attesa = host ? 800 : Math.max(1500, 12000 - (Date.now() - ultimoCambio));
   timerBot = setTimeout(() => {
-    if (animando || !$('velo').hidden) { programmaBot(); return; }
-    if (S.fase === 'gioco' && S.giocatori[S.turno].bot) agisci(s => { M.turnoComputer(s); return null; });
+    if (animando || !$('velo').hidden || occupato) { programmaBot(); return; }
+    if (S.fase === 'gioco' && S.giocatori[S.turno].bot) agisci(s => { M.mossaComputer(s); return null; });
   }, attesa);
 }
 

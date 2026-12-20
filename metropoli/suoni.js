@@ -18,6 +18,7 @@ const Suoni = (() => {
   }
   const suoni = {
     click: () => nota(900, 0, 0.06, 'triangle', 0.08, 600),
+    passo: () => nota(520 + Math.random() * 120, 0, 0.05, 'sine', 0.05),
     carta: () => { rumore(0, 0.12, 0.15, 4000); nota(500, 0.02, 0.1, 'triangle', 0.06, 800); },
     gioca: () => { rumore(0, 0.08, 0.12, 3000); nota(660, 0, 0.12, 'triangle', 0.1); nota(990, 0.08, 0.16, 'triangle', 0.1); },
     soldi: () => { nota(1320, 0, 0.12, 'square', 0.05); nota(1760, 0.07, 0.25, 'square', 0.05); },
@@ -36,7 +37,7 @@ const Suoni = (() => {
   function cambia() { acceso = !acceso; localStorage.setItem('metropoli_audio', acceso ? 'si' : 'no'); if (acceso) { avviaMusica(); suona('click'); } else musica.pause(); aggiornaBottone(); }
   document.addEventListener('pointerdown', e => {
     avviaMusica();
-    const b = e.target.closest('button'); if (b && b.id !== 'bAudio' && !b.closest('#mano')) suona('click');
+    const b = e.target.closest('button'); if (b && b.id !== 'bAudio') suona('click');
   }, true);
   document.addEventListener('DOMContentLoaded', aggiornaBottone);
   return { suona, cambia, aggiornaBottone };
