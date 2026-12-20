@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="img/mappa.webp">
-<link rel="stylesheet" href="stile.css?v=1">
+<link rel="preload" as="image" href="img/mappa.webp?v=2">
+<link rel="stylesheet" href="stile.css?v=2">
 </head>
 <body>
 
@@ -16,15 +16,15 @@
   <img class="copertina" src="img/copertina.webp" alt="">
   <div class="home-box">
     <h1>Metropoli</h1>
-    <p class="sotto">Una città vuota. Quattro costruttori. Dieci anni per prendersela.</p>
+    <p class="sotto">Pesca le carte, costruisci, ruba la gente ai rivali. Vince chi ha più abitanti dopo 12 giri.</p>
     <label for="nome">Il tuo nome</label>
     <input id="nome" maxlength="14" autocomplete="off" placeholder="Come ti chiami?">
-    <button id="bCrea" class="primario">Crea partita online</button>
+    <button id="bSolo" class="primario">Gioca subito contro il computer</button>
+    <button id="bCrea">Crea partita online con amici</button>
     <div class="riga">
       <input id="codice" maxlength="6" autocomplete="off" placeholder="Codice" aria-label="Codice della partita">
       <button id="bEntra">Entra</button>
     </div>
-    <button id="bSolo" class="leggero">Gioca da solo contro il computer</button>
     <p id="homeErr" class="errore" role="alert"></p>
   </div>
 </section>
@@ -49,32 +49,35 @@
 <section id="gioco" class="schermo">
   <header class="barra">
     <div class="logo">Metropoli</div>
-    <div class="pill" id="pAnno">Anno 1 di 10</div>
-    <div class="pill" id="pSoldi"></div>
-    <div class="pill" id="pAb"></div>
-    <div class="pill" id="pSq"></div>
+    <div class="giro"><span id="pGiro">Giro 1 di 12</span><div class="barretta"><i id="pGiroBar"></i></div></div>
     <div class="spazio"></div>
     <div class="pill leggera" id="pCodice"></div>
     <button id="bRegole" class="leggero piccolo">Come si gioca</button>
   </header>
   <div class="corpo">
-    <div class="area">
+    <div class="area" id="area">
       <div class="mappa" id="mappa">
-        <img class="sfondo" src="img/mappa.webp" alt="Mappa della città">
+        <img class="sfondo" src="img/mappa.webp?v=2" alt="Mappa della città">
+        <svg id="zone" aria-label="Quartieri"></svg>
         <div id="strato"></div>
-        <svg id="zone" viewBox="0 0 1000 563" aria-label="Quartieri"></svg>
         <div id="etichette"></div>
+        <div id="volanti"></div>
       </div>
     </div>
     <aside class="lato">
+      <div class="cassa" id="cassa">
+        <div><small>I tuoi soldi</small><div class="soldi" id="soldi">0 €</div><div class="volo-soldi" id="voloSoldi"></div></div>
+        <div><small>Abitanti</small><div class="abit" id="abit">0</div></div>
+        <p id="rendita"></p>
+      </div>
       <div id="turno" class="turno"></div>
+      <div id="mano" class="mano"></div>
+      <button id="bPasso" class="grande">Passo (tengo le carte)</button>
       <div id="giocatori" class="giocatori"></div>
-      <div id="pannello" class="pannello"></div>
-      <div id="tasse" class="tasse"></div>
-      <button id="bFine" class="primario grande">Fine turno</button>
       <div id="diario" class="diario"></div>
     </aside>
   </div>
+  <div id="giocata" class="giocata" hidden></div>
 </section>
 
 <div id="velo" class="velo" hidden>
@@ -82,8 +85,8 @@
 </div>
 <div id="avviso" class="avviso" role="status"></div>
 
-<script src="regole.js?v=1"></script>
-<script src="rete.js?v=1"></script>
-<script src="gioco.js?v=1"></script>
+<script src="regole.js?v=2"></script>
+<script src="rete.js?v=2"></script>
+<script src="gioco.js?v=2"></script>
 </body>
 </html>
