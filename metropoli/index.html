@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metropoli</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="img/mappa.webp">
+<link rel="stylesheet" href="stile.css?v=1">
+</head>
+<body>
+
+<section id="home" class="schermo attivo">
+  <img class="copertina" src="img/copertina.webp" alt="">
+  <div class="home-box">
+    <h1>Metropoli</h1>
+    <p class="sotto">Una città vuota. Quattro costruttori. Dieci anni per prendersela.</p>
+    <label for="nome">Il tuo nome</label>
+    <input id="nome" maxlength="14" autocomplete="off" placeholder="Come ti chiami?">
+    <button id="bCrea" class="primario">Crea partita online</button>
+    <div class="riga">
+      <input id="codice" maxlength="6" autocomplete="off" placeholder="Codice" aria-label="Codice della partita">
+      <button id="bEntra">Entra</button>
+    </div>
+    <button id="bSolo" class="leggero">Gioca da solo contro il computer</button>
+    <p id="homeErr" class="errore" role="alert"></p>
+  </div>
+</section>
+
+<section id="sala" class="schermo">
+  <img class="copertina" src="img/copertina.webp" alt="">
+  <div class="home-box">
+    <h2>Sala d'attesa</h2>
+    <p class="sotto">Dai questo codice agli amici:</p>
+    <div class="codice-grande" id="salaCodice">-----</div>
+    <button id="bCopia" class="leggero">Copia il link da mandare</button>
+    <ul id="salaLista" class="sala-lista"></ul>
+    <div id="salaHost">
+      <button id="bBot">Aggiungi un giocatore computer</button>
+      <button id="bInizia" class="primario">Inizia la partita</button>
+    </div>
+    <p id="salaAttesa" class="sotto">Aspetta che chi ha creato la partita la faccia iniziare.</p>
+    <p id="salaErr" class="errore" role="alert"></p>
+  </div>
+</section>
+
+<section id="gioco" class="schermo">
+  <header class="barra">
+    <div class="logo">Metropoli</div>
+    <div class="pill" id="pAnno">Anno 1 di 10</div>
+    <div class="pill" id="pSoldi"></div>
+    <div class="pill" id="pAb"></div>
+    <div class="pill" id="pSq"></div>
+    <div class="spazio"></div>
+    <div class="pill leggera" id="pCodice"></div>
+    <button id="bRegole" class="leggero piccolo">Come si gioca</button>
+  </header>
+  <div class="corpo">
+    <div class="area">
+      <div class="mappa" id="mappa">
+        <img class="sfondo" src="img/mappa.webp" alt="Mappa della città">
+        <div id="strato"></div>
+        <svg id="zone" viewBox="0 0 1000 563" aria-label="Quartieri"></svg>
+        <div id="etichette"></div>
+      </div>
+    </div>
+    <aside class="lato">
+      <div id="turno" class="turno"></div>
+      <div id="giocatori" class="giocatori"></div>
+      <div id="pannello" class="pannello"></div>
+      <div id="tasse" class="tasse"></div>
+      <button id="bFine" class="primario grande">Fine turno</button>
+      <div id="diario" class="diario"></div>
+    </aside>
+  </div>
+</section>
+
+<div id="velo" class="velo" hidden>
+  <div class="finestra" id="finestra" role="dialog" aria-modal="true"></div>
+</div>
+<div id="avviso" class="avviso" role="status"></div>
+
+<script src="regole.js?v=1"></script>
+<script src="rete.js?v=1"></script>
+<script src="gioco.js?v=1"></script>
+</body>
+</html>
