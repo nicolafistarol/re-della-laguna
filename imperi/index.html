@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imperi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>window.IMPERI_V = 1;</script>
+<script>document.write('<link rel="stylesheet" href="stile.css?v=' + window.IMPERI_V + '">');</script>
+<script>
+  // ogni file con la versione, così dopo un aggiornamento il browser non usa quelli vecchi
+  (function () {
+    var v = '?v=' + window.IMPERI_V, im = { three: './vendor/three.module.min.js' };
+    ['mappa', 'regole', 'mondo3d', 'suoni', 'rete', 'gioco'].forEach(function (f) { im['./' + f + '.js'] = './' + f + '.js' + v; });
+    document.write('<script type="importmap">' + JSON.stringify({ imports: im }) + '<\/script>');
+  })();
+</script>
+</head>
+<body>
+<div id="mondo"></div>
+
+<div id="carica" class="carica">
+  <div class="logo-grande">IMPERI</div>
+  <div class="barra-carica"><i id="caricaBarra"></i></div>
+  <p id="caricaTesto">Preparo il mondo…</p>
+</div>
+
+<!-- MENU -->
+<section id="home" class="pannello-centro nascosto">
+  <div class="logo-grande">IMPERI</div>
+  <p class="motto">Costruisci le tue città. Fai soldi. Conquista il mondo.</p>
+  <label for="nome">Il tuo nome</label>
+  <input id="nome" maxlength="14" autocomplete="off" placeholder="Come ti chiami?">
+  <div class="riga-bot">
+    <span>Contro il computer:</span>
+    <button class="chip-n" data-n="1">1</button><button class="chip-n attivo" data-n="3">3</button><button class="chip-n" data-n="4">4</button>
+    <span>rivali</span>
+  </div>
+  <button id="bSolo" class="primario">Gioca subito</button>
+  <button id="bCrea">Crea partita online con amici</button>
+  <div class="riga">
+    <input id="codice" maxlength="6" autocomplete="off" placeholder="Codice" aria-label="Codice della partita">
+    <button id="bEntra">Entra</button>
+  </div>
+  <button id="bRegoleHome" class="leggero">Come si gioca</button>
+  <p id="homeErr" class="errore" role="alert"></p>
+</section>
+
+<section id="sala" class="pannello-centro nascosto">
+  <h2>Sala d'attesa</h2>
+  <p class="sotto">Dai questo codice agli amici (da 2 a 5 giocatori):</p>
+  <div class="codice-grande" id="salaCodice">-----</div>
+  <button id="bCopia" class="leggero">Copia il link da mandare</button>
+  <ul id="salaLista" class="sala-lista"></ul>
+  <div id="salaHost">
+    <button id="bBot">Aggiungi un giocatore computer</button>
+    <button id="bInizia" class="primario">Inizia la partita</button>
+  </div>
+  <p id="salaAttesa" class="sotto">Aspetta che chi ha creato la partita la faccia iniziare.</p>
+  <p id="salaErr" class="errore" role="alert"></p>
+</section>
+
+<!-- GIOCO -->
+<header id="barra" class="barra nascosto">
+  <div class="logo">IMPERI</div>
+  <div class="turno"><span id="pTurno">Turno 1/15</span></div>
+  <div class="orologio" id="orologio"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="o-fondo"/><circle cx="20" cy="20" r="17" class="o-giro" id="oGiro"/></svg><b id="oNum">60</b></div>
+  <div class="cassa" title="I tuoi soldi"><span class="moneta"></span><b id="pSoldi">0</b><small id="pRendita">+0</small></div>
+  <div class="conta" title="Stati tuoi, ne servono 10 per vincere"><b id="pStati">1</b><small>/10 stati</small></div>
+  <div id="giocatori" class="giocatori"></div>
+  <div class="spazio"></div>
+  <button id="bAudio" class="tondo" title="Audio">🔊</button>
+  <button id="bRegole" class="tondo" title="Come si gioca">?</button>
+</header>
+
+<aside id="scheda" class="scheda nascosto" aria-live="polite"></aside>
+
+<div id="fondo" class="fondo nascosto">
+  <div id="suggerimento" class="suggerimento">Clicca un tuo stato</div>
+  <button id="bPronto" class="pronto">Pronto ✓</button>
+</div>
+
+<div id="zoom" class="zoom nascosto">
+  <button id="zPiu" title="Avvicina">+</button><button id="zMeno" title="Allontana">−</button><button id="zCasa" title="Torna alla tua capitale">⌂</button>
+</div>
+
+<div id="notizie" class="notizie"></div>
+<div id="annuncio" class="annuncio nascosto"></div>
+
+<div id="regole" class="modale nascosto" role="dialog" aria-label="Come si gioca">
+  <div class="modale-box">
+    <h2>Come si gioca</h2>
+    <ol class="regole">
+      <li><b>La città.</b> Ogni stato ha 6 lotti. Costruisci Casa (1 soldato gratis a turno), Negozio (+2 soldi), Hotel (+5 soldi, ma 0 se lì si combatte), Fortezza (+2 difesa).</li>
+      <li><b>I soldi.</b> A ogni turno incassi: 1 per stato, 3 dalla capitale, più negozi e hotel. Un soldato costa 3.</li>
+      <li><b>Gli stati grigi</b> sono di nessuno: hanno 2 soldati. Ne mandi 3 e sono tuoi.</li>
+      <li><b>L'attacco.</b> Niente dadi: vince chi è più forte. Chi difende conta soldati + 2 per Fortezza. In parità vince chi difende. Chi vince perde tanti soldati quanti ne aveva l'altro.</li>
+      <li><b>Tutti insieme.</b> Il turno dura 60 secondi e tutti giocano nello stesso momento, in segreto. Poi le frecce partono insieme.</li>
+      <li><b>Si vince</b> con 10 stati su 20. Se nessuno ci arriva, dopo 15 turni vince l'impero che vale di più.</li>
+    </ol>
+    <p class="sotto">Comandi: trascina per muoverti, rotella o pizzico per lo zoom, tasto destro per girare. Clicca un tuo stato, poi uno vicino illuminato per mandare i soldati.</p>
+    <button id="bChiudiRegole" class="primario">Ho capito</button>
+  </div>
+</div>
+
+<div id="fine" class="modale nascosto" role="dialog" aria-label="Fine partita">
+  <div class="modale-box">
+    <h2 id="fineTitolo">Fine</h2>
+    <p id="fineTesto" class="sotto"></p>
+    <ol id="fineLista" class="classifica"></ol>
+    <button id="bRivincita" class="primario">Gioca ancora</button>
+    <button id="bMenu" class="leggero">Torna al menu</button>
+  </div>
+</div>
+
+<script type="module">import './gioco.js';</script>
+</body>
+</html>
